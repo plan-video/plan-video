@@ -7,12 +7,11 @@ import { For, Show, createEffect, createResource, createSignal, on, type JSX } f
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { DashboardDividedStack, DashboardInfoActionRow, DashboardScrollView, DashboardSurfaceSection } from "@/components/dashboard/shared";
+import { DashboardDividedStack, DashboardInfoActionRow, DashboardScrollView, DashboardSurfaceCard, DashboardToggleRow } from "@/components/dashboard/shared";
 import { fieldControl } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { useAuth } from "@/context/auth";
 import { CHAT_ID } from "@/lib/clip-chat";
 import { cx } from "@/lib/cva";
@@ -220,9 +219,9 @@ function SettingRows(props: {
     <>
       {props.toggle(t("Clip from chat"), t("When off, the bot ignores chat. Your channel stays connected."), !props.settings.paused, (on) => void change({ paused: !on }))}
       <div class="flex flex-col gap-3">
-        <div class="flex flex-col gap-1">
-          <p class="text-xs leading-4 text-foreground">{t("Commands")}</p>
-          <p class="text-xs leading-4 text-muted-foreground">{t("What chat types to make a clip.")}</p>
+        <div class="flex flex-col gap-0.5">
+          <p class="text-[14px] leading-5 text-foreground">{t("Commands")}</p>
+          <p class="text-[13px] leading-5 text-muted-foreground">{t("What chat types to make a clip.")}</p>
         </div>
         <CommandsEditor />
       </div>
@@ -319,9 +318,9 @@ function ReplyEditor(props: { value: string }) {
   const tokenClass = "h-6 rounded-md bg-(--plane-layer-2) px-1.5 font-mono text-xxs text-foreground outline-none hover:bg-(--plane-layer-3) focus-ring";
   return (
     <div class="flex flex-col gap-3">
-      <div class="flex flex-col gap-1">
-        <p class="text-xs leading-4 text-foreground">{t("Message")}</p>
-        <p class="text-xs leading-4 text-muted-foreground">{t("{link} is the clip's link, {user} who asked for it. Leave out {link} to post no link.", { link: LINK, user: USER })}</p>
+      <div class="flex flex-col gap-0.5">
+        <p class="text-[14px] leading-5 text-foreground">{t("Message")}</p>
+        <p class="text-[13px] leading-5 text-muted-foreground">{t("{link} is the clip's link, {user} who asked for it. Leave out {link} to post no link.", { link: LINK, user: USER })}</p>
       </div>
       <input
         ref={field}
@@ -353,7 +352,7 @@ function ReplyEditor(props: { value: string }) {
           </button>
         </Show>
       </div>
-      <p class="truncate text-xs leading-4 text-muted-foreground" title={preview()}>
+      <p class="truncate text-[13px] leading-5 text-muted-foreground" title={preview()}>
         {t("Chat sees: {message}", { message: preview() })}
       </p>
     </div>
@@ -505,16 +504,7 @@ export function TwitchBotSettingsView() {
   useTwitchLoginReturn();
   const { busy, connect, disconnect } = useConnection();
   const toggle = (title: string, description: string, checked: boolean, onChange: (checked: boolean) => void) => (
-    <Toggle checked={checked} onChange={onChange} class="flex items-center gap-4">
-      <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
-        <span class="block text-foreground">{title}</span>
-        <span class="mt-1 block text-muted-foreground">{description}</span>
-      </SwitchLabel>
-      <SwitchInput aria-label={title} />
-      <SwitchControl variant="compact">
-        <SwitchThumb variant="compact" />
-      </SwitchControl>
-    </Toggle>
+    <DashboardToggleRow title={title} description={description} checked={checked} onChange={onChange} />
   );
   const row = (title: string, description: string, control: JSX.Element) => <DashboardInfoActionRow title={title} description={description} action={control} />;
 
@@ -523,19 +513,19 @@ export function TwitchBotSettingsView() {
       <Show
         when={twitchAvailable()}
         fallback={
-          <DashboardSurfaceSection title={t("Twitch bot")}>
-            <p class="text-xs text-muted-foreground">{t("Live clipping isn't set up on this server.")}</p>
-          </DashboardSurfaceSection>
+          <DashboardSurfaceCard>
+            <p class="text-[13px] leading-5 text-muted-foreground">{t("Live clipping isn't set up on this server.")}</p>
+          </DashboardSurfaceCard>
         }
       >
-        <DashboardSurfaceSection title={t("Twitch bot")}>
+        <DashboardSurfaceCard>
           <DashboardDividedStack>
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
               <div class="flex min-w-0 flex-1 items-center gap-3">
                 <ChannelPicture channel={twitchChannel()} class="size-10 rounded-[10px]" />
-                <div class="flex min-w-0 flex-1 flex-col gap-1">
-                  <p class="truncate text-sm font-medium leading-5 text-foreground">{twitchChannel()?.name ?? t("Clip live on Twitch")}</p>
-                  <p class="text-xs leading-4 text-muted-foreground">{describe(twitchChannel())}</p>
+                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <p class="truncate text-[16px] font-medium leading-6 tracking-[-0.01em] text-foreground">{twitchChannel()?.name ?? t("Clip live on Twitch")}</p>
+                  <p class="text-[13px] leading-5 text-muted-foreground">{describe(twitchChannel())}</p>
                 </div>
               </div>
               <Show
@@ -553,7 +543,7 @@ export function TwitchBotSettingsView() {
             </div>
             <Show when={twitchChannel()?.settings}>{(settings) => <SettingRows settings={settings()} row={row} toggle={toggle} selectClass="w-44" />}</Show>
           </DashboardDividedStack>
-        </DashboardSurfaceSection>
+        </DashboardSurfaceCard>
       </Show>
     </DashboardScrollView>
   );

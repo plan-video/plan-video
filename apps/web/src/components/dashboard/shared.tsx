@@ -26,6 +26,7 @@ import {
   type JSX,
 } from "solid-js";
 import { Separator } from "../ui/separator";
+import { Switch, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from "@/components/ui/tooltip";
 import { track } from "@/lib/analytics";
 import { generateProjectName } from "@/lib/db";
@@ -48,12 +49,12 @@ type DashboardLabelValueProps = {
 
 export function DashboardLabelValue(props: DashboardLabelValueProps) {
   return (
-    <div class="flex min-w-0 flex-1 flex-col gap-1">
-      <p class={cx("text-foreground text-xs", props.labelClass)}>
+    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+      <p class={cx("text-foreground text-[14px] leading-5", props.labelClass)}>
         {props.label}
       </p>
       <Show when={props.value}>
-        <p class={cx("text-muted-foreground text-xs", props.valueClass)}>
+        <p class={cx("text-muted-foreground text-[13px] leading-5", props.valueClass)}>
           {props.value}
         </p>
       </Show>
@@ -68,7 +69,7 @@ type DashboardSurfaceCardProps = {
 
 export function DashboardSurfaceCard(props: DashboardSurfaceCardProps) {
   return (
-    <div class={cx("depth-panel rounded-xl border border-(--plane-border-subtle) bg-(--plane-surface-1) p-4", props.class)}>
+    <div class={cx("rounded-xl bg-(--plane-layer-1) p-5", props.class)}>
       {props.children}
     </div>
   );
@@ -86,9 +87,9 @@ type DashboardTitledSectionProps = {
 
 export function DashboardTitledSection(props: DashboardTitledSectionProps) {
   return (
-    <section class={cx("flex flex-col gap-2", props.class)}>
-      <div class="flex flex-col gap-1 px-1">
-        <DashboardGroupLabel action={props.description ? undefined : props.action}>
+    <section class={cx("flex flex-col gap-3.5", props.class)}>
+      <div class="flex flex-col gap-1">
+        <DashboardGroupLabel large action={props.description ? undefined : props.action}>
           <Show when={props.hint} fallback={props.title}>
             {(hint) => (
               <Tooltip placement="top-start">
@@ -104,7 +105,7 @@ export function DashboardTitledSection(props: DashboardTitledSectionProps) {
         </DashboardGroupLabel>
         <Show when={props.description}>
           <div class="flex items-center gap-2">
-            <p class="min-w-0 flex-1 text-xs text-muted-foreground">{props.description}</p>
+            <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">{props.description}</p>
             {props.action}
           </div>
         </Show>
@@ -125,7 +126,7 @@ type DashboardSurfaceSectionProps = {
 export function DashboardSurfaceSection(props: DashboardSurfaceSectionProps) {
   return (
     <DashboardTitledSection title={props.title} description={props.description} hint={props.hint} class={props.class}>
-      <DashboardSurfaceCard class="flex flex-col gap-3">
+      <DashboardSurfaceCard class="flex flex-col gap-4">
         {props.children}
       </DashboardSurfaceCard>
     </DashboardTitledSection>
@@ -139,8 +140,8 @@ type DashboardScrollViewProps = {
 
 export function DashboardScrollView(props: DashboardScrollViewProps) {
   return (
-    <div class={cx("min-h-0 flex-1 overflow-y-auto px-6 pt-8 pb-12", props.class)}>
-      <div class="mx-auto flex w-full max-w-3xl flex-col gap-6">{props.children}</div>
+    <div class={cx("min-h-0 flex-1 overflow-y-auto px-6 pt-12 pb-16 max-md:px-4 max-md:pt-6", props.class)}>
+      <div class="mx-auto flex w-full max-w-3xl flex-col gap-10">{props.children}</div>
     </div>
   );
 }
@@ -328,7 +329,7 @@ export function DashboardDividedStack(props: DashboardDividedStackProps) {
       class={cx("flex flex-col", props.class)}
       classList={{
         "gap-0": isLoose(),
-        "gap-3": !isLoose(),
+        "gap-4": !isLoose(),
       }}
     >
       <For each={items()}>
@@ -336,8 +337,8 @@ export function DashboardDividedStack(props: DashboardDividedStackProps) {
           <>
             {item}
             <Show when={index() < items().length - 1}>
-              <Show when={isLoose()} fallback={<Separator />}>
-                <Separator class="my-3" />
+              <Show when={isLoose()} fallback={<Separator class="bg-(--plane-border-subtle-1)" />}>
+                <Separator class="my-4 bg-(--plane-border-subtle-1)" />
               </Show>
             </Show>
           </>
@@ -408,7 +409,7 @@ export function DashboardInfoActionRow(props: DashboardInfoActionRowProps) {
   const renderTitleText = (value: string) => (
     <p
       class={cx(
-        "text-xs leading-4 text-foreground",
+        "text-[14px] leading-5 text-foreground",
         props.layout === "inline" ? "min-w-0 flex-1 truncate" : undefined,
       )}
     >
@@ -428,10 +429,10 @@ export function DashboardInfoActionRow(props: DashboardInfoActionRowProps) {
   };
 
   const textContent = () => (
-    <div class="flex min-w-0 flex-1 flex-col gap-1">
+    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
       {titleContent()}
       <Show when={props.description}>
-        <p class="text-muted-foreground text-xs leading-4">
+        <p class="text-muted-foreground text-[13px] leading-5">
           {props.description}
         </p>
       </Show>
@@ -446,7 +447,7 @@ export function DashboardInfoActionRow(props: DashboardInfoActionRowProps) {
           textContent()
         }
       >
-        <div class={cx("flex min-w-0 flex-1 gap-2", leadingAlignClass())}>
+        <div class={cx("flex min-w-0 flex-1 gap-3", leadingAlignClass())}>
           <span
             class={cx(
               // Flex centring overhangs an oversized icon evenly on every side; a
@@ -463,6 +464,23 @@ export function DashboardInfoActionRow(props: DashboardInfoActionRowProps) {
 
       {props.action}
     </div>
+  );
+}
+
+export function DashboardToggleRow(props: { title: string; description?: JSX.Element; checked: boolean; disabled?: boolean; label?: string; onChange(checked: boolean): void }) {
+  return (
+    <Switch checked={props.checked} disabled={props.disabled} onChange={props.onChange} class="flex items-center gap-4">
+      <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 font-normal">
+        <span class="block text-[14px] leading-5 text-foreground">{props.title}</span>
+        <Show when={props.description}>
+          <span class="mt-0.5 block text-[13px] leading-5 text-muted-foreground">{props.description}</span>
+        </Show>
+      </SwitchLabel>
+      <SwitchInput aria-label={props.label ?? props.title} />
+      <SwitchControl variant="compact">
+        <SwitchThumb variant="compact" />
+      </SwitchControl>
+    </Switch>
   );
 }
 

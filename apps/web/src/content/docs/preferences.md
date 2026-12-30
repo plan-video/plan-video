@@ -17,7 +17,7 @@ To share a theme, open its **⋯** menu and choose **Copy theme code**. To add o
 ## Dashboard sidebar
 
 - **Hide it:** point at the sidebar and click the button at its top right to give the page its room. The same button at the top left of the page brings it back.
-- **Icons only:** point at the left rail and click the arrows above **Settings** to hide the names under the icons, or show them again. It's also under **Preferences** → **Navigation**.
+- **Icons only:** point at the left rail and click the arrows above **Settings** to hide the names under the icons, or show them again. It's also under **Preferences** → **Icons only in the side rail**.
 
 ## Editor layout
 
@@ -43,7 +43,7 @@ Your time zone starts as your device's. Change it under **Preferences** → **Ti
 
 ## Your fonts
 
-Add a font from a .ttf, .otf, .woff or .woff2 file under **Preferences** → **Your fonts**, or with **Add a font…** in any font list in Clip Studio and the editor. It's saved to your account, so it's ready for text in Clip Studio and the editor on every device you sign in on, and draws in your downloads and posts. Fonts count towards your cloud storage. **Remove** takes it off everywhere: text set in it goes back to the default font.
+Add a font from a .ttf, .otf, .woff or .woff2 file under **Preferences** → **Video editor** → **Add a font**, or with **Add a font…** in any font list in Clip Studio and the editor. It's saved to your account, so it's ready for text in Clip Studio and the editor on every device you sign in on, and draws in your downloads and posts. Fonts count towards your cloud storage. **Remove** takes it off everywhere: text set in it goes back to the default font.
 
 ## New post
 

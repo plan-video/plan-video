@@ -7,8 +7,6 @@ import { toast } from "somoto";
 
 import { DefaultCalendarViewToggle } from "@/components/calendar/view-toggle";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/dashboard/dashboard-icon";
-import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { t } from "@/lib/i18n";
 import { dashboardRailLabels, setDashboardRailLabels } from "@/lib/dashboard-theme";
 import { fileNameCaptions, setFileNameCaptions } from "@/lib/file-name-captions";
@@ -21,110 +19,61 @@ import {
   DashboardInfoActionRow,
   DashboardScrollView,
   DashboardSurfaceSection,
+  DashboardToggleRow,
 } from "./shared";
 import { KeymapSelect } from "@/components/keymap-select";
 import { LanguagePicker } from "./language-picker";
 import { ThemeSection } from "./theme-gallery";
 import { TimeZonePicker } from "./time-zone-picker";
 
-function DashboardRailSection() {
-  return (
-    <DashboardSurfaceSection title={t("Navigation")}>
-      <Toggle checked={!dashboardRailLabels()} onChange={(iconsOnly) => setDashboardRailLabels(!iconsOnly)} class="flex items-center gap-4">
-        <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
-          <span class="block text-foreground">{t("Icons only in the side rail")}</span>
-          <span class="mt-1 block text-muted-foreground">{t("Hides the names under Schedule, Projects and the rest. Hover an icon to see its name.")}</span>
-        </SwitchLabel>
-        <SwitchInput aria-label={t("Icons only in the side rail")} />
-        <SwitchControl variant="compact">
-          <SwitchThumb variant="compact" />
-        </SwitchControl>
-      </Toggle>
-    </DashboardSurfaceSection>
-  );
-}
-
-function DashboardLanguageSection() {
-  return (
-    <DashboardSurfaceSection title={t("Language")}>
-      <DashboardInfoActionRow
-        title={t("Show plan.video in")}
-        leading={<Icon name="globe" class="text-foreground" />}
-        description={t("Saved on this device, for the dashboard, the editor and the website.")}
-        action={<LanguagePicker />}
-      />
-    </DashboardSurfaceSection>
-  );
-}
-
-function DashboardEditorKeysSection() {
-  return (
-    <DashboardSurfaceSection title={t("Video editor")}>
-      <DashboardInfoActionRow
-        title={t("Keyboard shortcuts")}
-        leading={<Icon name="keyboard-shortcut" class="text-foreground" />}
-        description={t("Use the keys you know from another video editor. Saved on this device.")}
-        action={<KeymapSelect />}
-      />
-    </DashboardSurfaceSection>
-  );
-}
-
 const CLOCK_FORMAT = zonedFormat({ weekday: "short", hour: "2-digit", minute: "2-digit" });
 
-function DashboardTimeZoneSection() {
+function DashboardGeneralSection() {
   const [now, setNow] = createSignal(Date.now());
   const timer = setInterval(() => setNow(Date.now()), 30_000);
   onCleanup(() => clearInterval(timer));
 
   return (
-    <DashboardSurfaceSection title={t("Time zone")}>
-      <DashboardInfoActionRow
-        title={t("Show times in")}
-        leading={<Icon name="clock" class="text-foreground" />}
-        description={
-          chosenZone()
-            ? t("{zone} · {time} there now. The calendar, posts, scheduling and analytics all use it.", {
-                zone: timeZone().replace(/_/g, " "),
-                time: CLOCK_FORMAT.format(now()),
-              })
-            : t("{zone}, this device's · {time} there now. The calendar, posts, scheduling and analytics all use it.", {
-                zone: timeZone().replace(/_/g, " "),
-                time: CLOCK_FORMAT.format(now()),
-              })
-        }
-        action={<TimeZonePicker />}
-      />
-    </DashboardSurfaceSection>
-  );
-}
-
-function DashboardCalendarSection() {
-  return (
-    <DashboardSurfaceSection title={t("Calendar")}>
-      <DashboardInfoActionRow
-        title={t("Open the calendar in")}
-        leading={<Icon name="calendar" class="text-foreground" />}
-        description={t("Saved on this device. On the calendar, W, M and L still switch views.")}
-        action={<DefaultCalendarViewToggle />}
-      />
-    </DashboardSurfaceSection>
-  );
-}
-
-function DashboardNewPostSection() {
-  return (
-    <DashboardSurfaceSection title={t("New post")}>
-      <Toggle checked={fileNameCaptions()} onChange={setFileNameCaptions} class="flex items-center gap-4">
-        <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
-          <span class="block text-foreground">{t("Use the file name as the title and caption")}</span>
-          <span class="mt-1 block text-muted-foreground">{t("Adding a video or pictures fills in an empty title and caption with the file's name. Saved on this device.")}</span>
-        </SwitchLabel>
-        <SwitchInput aria-label={t("Use the file name as the title and caption")} />
-        <SwitchControl variant="compact">
-          <SwitchThumb variant="compact" />
-        </SwitchControl>
-      </Toggle>
+    <DashboardSurfaceSection title={t("General")}>
+      <DashboardDividedStack>
+        <DashboardInfoActionRow
+          title={t("Language")}
+          description={t("Saved on this device, for the dashboard, the editor and the website.")}
+          action={<LanguagePicker />}
+        />
+        <DashboardInfoActionRow
+          title={t("Time zone")}
+          description={
+            chosenZone()
+              ? t("{zone} · {time} there now. The calendar, posts, scheduling and analytics all use it.", {
+                  zone: timeZone().replace(/_/g, " "),
+                  time: CLOCK_FORMAT.format(now()),
+                })
+              : t("{zone}, this device's · {time} there now. The calendar, posts, scheduling and analytics all use it.", {
+                  zone: timeZone().replace(/_/g, " "),
+                  time: CLOCK_FORMAT.format(now()),
+                })
+          }
+          action={<TimeZonePicker />}
+        />
+        <DashboardInfoActionRow
+          title={t("Open the calendar in")}
+          description={t("Saved on this device. On the calendar, W, M and L still switch views.")}
+          action={<DefaultCalendarViewToggle />}
+        />
+        <DashboardToggleRow
+          title={t("Icons only in the side rail")}
+          description={t("Hides the names under Schedule, Projects and the rest. Hover an icon to see its name.")}
+          checked={!dashboardRailLabels()}
+          onChange={(iconsOnly) => setDashboardRailLabels(!iconsOnly)}
+        />
+        <DashboardToggleRow
+          title={t("Use the file name as the title and caption")}
+          description={t("Adding a video or pictures fills in an empty title and caption with the file's name. Saved on this device.")}
+          checked={fileNameCaptions()}
+          onChange={setFileNameCaptions}
+        />
+      </DashboardDividedStack>
     </DashboardSurfaceSection>
   );
 }
@@ -161,12 +110,17 @@ function PermissionActionButton(props: PermissionActionButtonProps) {
   );
 }
 
-function DashboardFontsSection() {
+function DashboardEditorSection() {
   onMount(() => void loadOwnFonts());
   const add = () => void pickOwnFont((message) => toast.error(t("That font couldn't be added"), { description: message }));
   return (
-    <DashboardSurfaceSection title={t("Your fonts")}>
+    <DashboardSurfaceSection title={t("Video editor")}>
       <DashboardDividedStack>
+        <DashboardInfoActionRow
+          title={t("Keyboard shortcuts")}
+          description={t("Use the keys you know from another video editor. Saved on this device.")}
+          action={<KeymapSelect />}
+        />
         <DashboardInfoActionRow
           title={t("Fonts from your files")}
           description={t("Saved to your account, for text in Clip Studio and the editor. A .ttf, .otf, .woff or .woff2 file.")}
@@ -272,13 +226,8 @@ export function DashboardSettingsView() {
   return (
     <DashboardScrollView>
       <ThemeSection />
-      <DashboardRailSection />
-      <DashboardLanguageSection />
-      <DashboardEditorKeysSection />
-      <DashboardTimeZoneSection />
-      <DashboardCalendarSection />
-      <DashboardNewPostSection />
-      <DashboardFontsSection />
+      <DashboardGeneralSection />
+      <DashboardEditorSection />
       <DashboardPermissionsSection />
     </DashboardScrollView>
   );

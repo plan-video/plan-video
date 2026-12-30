@@ -57,7 +57,7 @@ export function VodSettingsView() {
           <Match when={failure()}>
             <DashboardPageHeader />
             <DashboardScrollView>
-              <p class="px-1 text-xs text-destructive" role="alert">
+              <p class="text-[13px] leading-5 text-destructive" role="alert">
                 {failure()}
               </p>
             </DashboardScrollView>
@@ -65,7 +65,7 @@ export function VodSettingsView() {
           <Match when={isSharedId(context.workspace()) || !context.channel()}>
             <DashboardPageHeader />
             <DashboardScrollView>
-              <DashboardSurfaceSection title="VOD Studio">
+              <DashboardSurfaceCard>
                 <DashboardInfoActionRow
                   title={isSharedId(context.workspace()) ? "VOD Studio" : t("Add a Twitch channel")}
                   description={isSharedId(context.workspace()) ? t("VOD Studio works in your own workspaces. Switch to one of yours to send streams to YouTube.") : t("Once it's added in VOD Studio, pick here how its streams go to YouTube.")}
@@ -77,7 +77,7 @@ export function VodSettingsView() {
                     </Show>
                   }
                 />
-              </DashboardSurfaceSection>
+              </DashboardSurfaceCard>
             </DashboardScrollView>
           </Match>
           <Match when={true}>
@@ -103,15 +103,15 @@ function ChannelSettings() {
       <DashboardPageHeader>
         <ChannelSwitch />
       </DashboardPageHeader>
-      <div class="@container min-h-0 flex-1 overflow-y-auto px-6 pt-8 pb-12">
-        <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 @4xl:max-w-5xl">
+      <div class="@container min-h-0 flex-1 overflow-y-auto px-6 pt-12 pb-16 max-md:px-4 max-md:pt-6">
+        <div class="mx-auto flex w-full max-w-3xl flex-col gap-10 @4xl:max-w-5xl">
           <DashboardTitledSection title={t("Every video")}>
             <DashboardSurfaceCard class="flex flex-col gap-4">
               <TemplateField label={t("Title")} insert value={settings().title ?? ""} maxLength={200} onChange={(title) => void save({ title })} />
               <TemplateField label={t("Description")} multiline value={settings().description ?? ""} maxLength={5000} onChange={(description) => void save({ description })} />
               <div class="grid gap-4 @lg:grid-cols-2">
                 <div class="flex min-w-0 flex-col gap-1.5">
-                  <span class="text-xs font-medium text-(--plane-text-secondary)">{t("YouTube channel")}</span>
+                  <span class="text-[13px] leading-5 font-medium text-(--plane-text-secondary)">{t("YouTube channel")}</span>
                   <Show
                     when={accounts().length}
                     fallback={
@@ -124,7 +124,7 @@ function ChannelSettings() {
                   </Show>
                 </div>
                 <div class="flex min-w-0 flex-col gap-1.5">
-                  <span class="text-xs font-medium text-(--plane-text-secondary)">{t("Visibility")}</span>
+                  <span class="text-[13px] leading-5 font-medium text-(--plane-text-secondary)">{t("Visibility")}</span>
                   <PageToggle even label={t("Visibility")} options={PRIVACY} value={settings().privacy} onChange={(privacy: VodPrivacy) => void save({ privacy })} />
                 </div>
               </div>

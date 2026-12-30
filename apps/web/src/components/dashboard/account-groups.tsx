@@ -56,11 +56,11 @@ export function AccountGroupsSection() {
   };
 
   return (
-    <section class="flex flex-col gap-3">
-      <div class="flex items-end gap-3 px-1">
+    <section class="flex flex-col gap-3.5">
+      <div class="flex items-end gap-3">
         <div class="flex min-w-0 flex-1 flex-col gap-1">
-          <DashboardGroupLabel>{t("Account groups")}</DashboardGroupLabel>
-          <p class="text-xs text-muted-foreground">
+          <DashboardGroupLabel large>{t("Account groups")}</DashboardGroupLabel>
+          <p class="text-[13px] leading-5 text-muted-foreground">
             {t("A saved set of accounts, like three TikToks and two Instagrams. Pick it on New post to post from all of them at once.")}
           </p>
         </div>
@@ -72,8 +72,8 @@ export function AccountGroupsSection() {
       <Show
         when={accountGroups().length > 0}
         fallback={
-          <DashboardSurfaceCard class="py-6 text-center">
-            <p class="text-xs text-muted-foreground">
+          <DashboardSurfaceCard class="py-8 text-center">
+            <p class="text-[13px] leading-5 text-muted-foreground">
               {socialConnections().length === 0
                 ? t("Connect an account above to start a group.")
                 : t("No groups yet. Make one per brand or client, like Acme on TikTok, Instagram and YouTube.")}
@@ -86,10 +86,10 @@ export function AccountGroupsSection() {
             {(group) => {
               const accounts = () => groupAccounts(group);
               return (
-                <DashboardSurfaceCard class="group/card flex flex-col gap-3 p-3">
+                <DashboardSurfaceCard class="group/card flex flex-col gap-3 p-4">
                   <div class="flex items-center gap-2">
-                    <span class="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{group.name}</span>
-                    <span class="text-xs tabular-nums text-muted-foreground">
+                    <span class="min-w-0 flex-1 truncate text-[14px] leading-5 font-medium text-foreground">{group.name}</span>
+                    <span class="text-[13px] tabular-nums text-muted-foreground">
                       {t("{count, plural, one {# account} other {# accounts}}", { count: accounts().length })}
                     </span>
                     <DropdownMenu placement="bottom-end">
@@ -115,7 +115,7 @@ export function AccountGroupsSection() {
                   </div>
                   <Show
                     when={accounts().length > 0}
-                    fallback={<p class="text-xs text-muted-foreground">{t("Its accounts were removed. Edit it to pick new ones.")}</p>}
+                    fallback={<p class="text-[13px] leading-5 text-muted-foreground">{t("Its accounts were removed. Edit it to pick new ones.")}</p>}
                   >
                     <ul class="flex flex-wrap gap-1">
                       <For each={accounts()}>

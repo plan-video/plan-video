@@ -17,14 +17,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { readWorkspaceRules, setMembersNeedApproval } from "@/lib/approval-state";
 import { msg, t } from "@/lib/i18n";
 import { changeMemberRole, emailInvite, inviteLink, inviteToWorkspace, loadTeamList, removeTeamMember, teamChanges, watchTeamRows, type TeamMember } from "@/lib/team";
 import { zonedFormat } from "@/lib/time-zone";
 import type { TeamScope, WorkspaceRole } from "@/lib/workspaces";
 
-import { DashboardSurfaceCard } from "./shared";
+import { DashboardSurfaceCard, DashboardToggleRow } from "./shared";
+import { SECTION_HEADING } from "./page-header";
 
 const DATE_FORMAT = zonedFormat({ day: "numeric", month: "long", year: "numeric" });
 
@@ -142,14 +142,14 @@ export function TeamMembers(props: {
   const shownRole = () => ROLES.find((item) => item.id === role())!;
 
   return (
-    <section class="flex flex-col gap-3">
-      <h2 class="px-1 text-sm font-medium text-foreground">{t("Members")}</h2>
+    <section class="flex flex-col gap-3.5">
+      <h2 class={SECTION_HEADING}>{t("Members")}</h2>
       <DashboardSurfaceCard class="flex flex-col gap-1 p-2">
         {/* `latest`, so reading the list again doesn't suspend the page. */}
         <Show
           when={list.latest}
           fallback={
-            <div class="flex h-10 items-center px-2 text-xs text-muted-foreground">
+            <div class="flex h-10 items-center px-2 text-[13px] text-muted-foreground">
               {list.error ? (list.error as Error).message : t("Loading…")}
             </div>
           }
@@ -157,7 +157,7 @@ export function TeamMembers(props: {
           {(team) => (
             <>
               <Show when={team().paused}>
-                <p class="px-2 pt-1 pb-2 text-xs text-muted-foreground">
+                <p class="px-2 pt-1 pb-2 text-[13px] leading-5 text-muted-foreground">
                   {props.role === "owner"
                     ? t("Your plan doesn't include team members now, so only you can open {workspace}. They're back in once you're on Pro or Agency.", { workspace: props.workspaceName })
                     : t("{workspace}'s plan doesn't include team members right now.", { workspace: props.workspaceName })}
@@ -179,7 +179,7 @@ export function TeamMembers(props: {
                     >
                       <Show
                         when={canManage() && !you()}
-                        fallback={<span class="px-1 text-xs text-muted-foreground">{roleLabel(member.role)}</span>}
+                        fallback={<span class="px-1 text-[13px] text-muted-foreground">{roleLabel(member.role)}</span>}
                       >
                         <RolePicker
                           quiet
@@ -226,7 +226,7 @@ export function TeamMembers(props: {
             when={props.teamPlan}
             fallback={
               <div class="mt-1 flex items-center gap-3 border-t border-border px-2 pt-2.5 pb-1">
-                <p class="min-w-0 flex-1 text-xs text-muted-foreground">{t("Team members come with Pro and Agency, as many as you like.")}</p>
+                <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">{t("Team members come with Pro and Agency, as many as you like.")}</p>
                 <Show when={props.onUpgrade}>
                   <Button class="shrink-0" onClick={() => props.onUpgrade?.()}>
                     {t("See plans")}
@@ -250,7 +250,7 @@ export function TeamMembers(props: {
                   {t("Invite")}
                 </Button>
               </div>
-              <p class="px-1 text-xs text-muted-foreground">{t(shownRole().detail)}</p>
+              <p class="text-[13px] leading-5 text-muted-foreground">{t(shownRole().detail)}</p>
             </form>
           </Show>
         </Show>
@@ -304,20 +304,15 @@ function ApprovalRule(props: { scope: TeamScope; canManage: boolean }) {
       <DashboardSurfaceCard class="p-3">
         <Show
           when={props.canManage}
-          fallback={<p class="text-xs leading-5 text-muted-foreground">{t("Your posts here wait for an owner or admin to approve them before they go out.")}</p>}
+          fallback={<p class="text-[13px] leading-5 text-muted-foreground">{t("Your posts here wait for an owner or admin to approve them before they go out.")}</p>}
         >
-          <Toggle checked={!!rule.latest} disabled={saving() || rule.latest === null} onChange={(on) => void change(on)} class="flex items-center gap-4">
-            <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
-              <span class="block text-foreground">{t("Members need approval")}</span>
-              <span class="mt-1 block text-muted-foreground">
-                {t("Members' posts wait until the owner or an admin approves them. Owners and admins schedule as before.")}
-              </span>
-            </SwitchLabel>
-            <SwitchInput aria-label={t("Members need approval")} />
-            <SwitchControl variant="compact">
-              <SwitchThumb variant="compact" />
-            </SwitchControl>
-          </Toggle>
+          <DashboardToggleRow
+            title={t("Members need approval")}
+            description={t("Members' posts wait until the owner or an admin approves them. Owners and admins schedule as before.")}
+            checked={!!rule.latest}
+            disabled={saving() || rule.latest === null}
+            onChange={(on) => void change(on)}
+          />
         </Show>
       </DashboardSurfaceCard>
     </Show>
@@ -326,7 +321,7 @@ function ApprovalRule(props: { scope: TeamScope; canManage: boolean }) {
 
 function PersonRow(props: { name: string; email: string; you?: boolean; pending?: boolean; children?: unknown }) {
   return (
-    <div class="flex h-10 items-center gap-2.5 rounded-md px-2">
+    <div class="flex h-12 items-center gap-3 rounded-md px-2">
       <Show
         when={!props.pending}
         fallback={
@@ -338,13 +333,13 @@ function PersonRow(props: { name: string; email: string; you?: boolean; pending?
         <span class="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs text-foreground">{initial(props.name)}</span>
       </Show>
       <div class="flex min-w-0 flex-1 flex-col">
-        <span class="truncate text-xs text-foreground">
+        <span class="truncate text-[14px] text-foreground">
           {props.name}
           <Show when={props.you}>
             <span class="text-muted-foreground"> · {t("you")}</span>
           </Show>
         </span>
-        <span class="truncate text-xs text-muted-foreground">{props.email}</span>
+        <span class="truncate text-[13px] text-muted-foreground">{props.email}</span>
       </div>
       {props.children as never}
     </div>

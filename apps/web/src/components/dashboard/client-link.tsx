@@ -84,10 +84,10 @@ export function ClientLinkSection() {
   const until = (current: ConnectLink) => new Intl.DateTimeFormat(intlLocale(), { day: "numeric", month: "long" }).format(new Date(current.expiresAt));
 
   return (
-    <section class="flex flex-col gap-2">
-      <div class="flex flex-col gap-1 px-1">
-        <DashboardGroupLabel>{t("Client link")}</DashboardGroupLabel>
-        <p class="text-xs text-muted-foreground">
+    <section class="flex flex-col gap-3.5">
+      <div class="flex flex-col gap-1">
+        <DashboardGroupLabel large>{t("Client link")}</DashboardGroupLabel>
+        <p class="text-[13px] leading-5 text-muted-foreground">
           {t("Send it to a client to connect their own accounts to {workspace}. They sign in to each network themselves and don't need a plan.video account.", {
             workspace: workspaceName(),
           })}
@@ -98,7 +98,7 @@ export function ClientLinkSection() {
           when={link()}
           fallback={
             <div class="flex items-center gap-3">
-              <p class="min-w-0 flex-1 text-xs text-muted-foreground">{t("No link yet. Each link works for 7 days.")}</p>
+              <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">{t("No link yet. Each link works for 7 days.")}</p>
               <Button variant="secondary" disabled={busy()} onClick={() => void make()}>
                 {t("Create link")}
               </Button>
@@ -116,7 +116,7 @@ export function ClientLinkSection() {
                 </Button>
               </div>
               <div class="flex items-center gap-3">
-                <p class="min-w-0 flex-1 text-xs text-muted-foreground">
+                <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">
                   {t("Works until {date} · {count, plural, =0 {no accounts connected yet} one {# account connected} other {# accounts connected}}", {
                     date: until(current()),
                     count: current().connected,

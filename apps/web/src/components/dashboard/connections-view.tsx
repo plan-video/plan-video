@@ -373,16 +373,16 @@ export function DashboardConnectionsView() {
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       <DashboardScrollView>
-        <section class="flex flex-col gap-2">
-          <div class="flex flex-col gap-1 px-1">
-            <DashboardGroupLabel>{t("Networks")}</DashboardGroupLabel>
+        <section class="flex flex-col gap-3.5">
+          <div class="flex flex-col gap-1">
+            <DashboardGroupLabel large>{t("Networks")}</DashboardGroupLabel>
             <Show when={!canManage()}>
-              <p class="text-xs text-muted-foreground">
+              <p class="text-[13px] leading-5 text-muted-foreground">
                 {t("The accounts {workspace}'s posts go out from. Only its owner and admins can connect or remove them.", { workspace: activeShared()!.name })}
               </p>
             </Show>
           </div>
-          <DashboardSurfaceCard class="px-4 py-1">
+          <DashboardSurfaceCard class="px-5 py-3">
           <DashboardDividedStack spacing="loose">
             <For each={PLATFORMS}>
               {(item) => {
@@ -401,12 +401,12 @@ export function DashboardConnectionsView() {
                     (account) => (account.bluesky?.oauth && !account.bluesky.server) || (!auth.isGuest() && isMetaNetwork(account.platform) && !account[account.platform]),
                   );
                 return (
-                  <div class="flex flex-col gap-2 py-3">
+                  <div class="flex flex-col gap-2 py-1">
                     <div class="flex items-center gap-3">
-                      <PlatformLogo id={item.id} class="size-8 rounded-md" />
-                      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <p class="truncate text-xs leading-4 text-foreground">{item.name}</p>
-                        <p class="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground">
+                      <PlatformLogo id={item.id} class="size-9 rounded-lg" />
+                      <div class="flex min-w-0 flex-1 flex-col">
+                        <p class="truncate text-[14px] leading-5 text-foreground">{item.name}</p>
+                        <p class="flex items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">
                           <Show when={accounts().length > 0} fallback={locked(item.id) ? t("Paid plans only") : t("Not connected")}>
                             <Show
                               when={renew() || renewing(true) || moved()}

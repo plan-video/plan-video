@@ -28,6 +28,7 @@ import { DashboardScrollView, DashboardSurfaceCard } from "./shared";
 import { TeamMembers, roleLabel } from "./team-members";
 import { WorkspaceAppearance } from "./workspace-appearance";
 import { WorkspaceBadge } from "./workspace-switcher";
+import { SECTION_HEADING } from "./page-header";
 
 export function DashboardWorkspaceView(props: { onOpen(view: "billing"): void }) {
   const auth = useAuth();
@@ -73,8 +74,8 @@ export function DashboardWorkspaceView(props: { onOpen(view: "billing"): void })
               <div class="flex items-center gap-3">
                 <WorkspaceBadge workspace={workspace()} class="size-10 rounded-xl text-base" />
                 <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span class="truncate text-sm font-medium text-foreground">{shownWorkspaceName(workspace().name)}</span>
-                  <span class="truncate text-xs text-muted-foreground">
+                  <span class="truncate text-[16px] leading-6 font-medium tracking-[-0.01em] text-foreground">{shownWorkspaceName(workspace().name)}</span>
+                  <span class="truncate text-[13px] text-muted-foreground">
                     {t("Shared by {name} · {role}", { name: current().ownerName || current().ownerEmail, role: roleLabel(current().role) })}
                   </span>
                 </div>
@@ -109,10 +110,10 @@ export function DashboardWorkspaceView(props: { onOpen(view: "billing"): void })
 
         <Show when={shared()}>
           {(current) => (
-            <section class="flex flex-col gap-3">
-              <h2 class="px-1 text-sm font-medium text-foreground">{t("Leave workspace")}</h2>
+            <section class="flex flex-col gap-3.5">
+              <h2 class={SECTION_HEADING}>{t("Leave workspace")}</h2>
               <DashboardSurfaceCard class="flex items-center gap-4">
-                <p class="min-w-0 flex-1 text-xs text-muted-foreground">
+                <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">
                   {t("You won't be able to open {workspace} or post from its accounts. {name} can invite you again.", {
                     workspace: current().name,
                     name: current().ownerName || current().ownerEmail,
@@ -127,10 +128,10 @@ export function DashboardWorkspaceView(props: { onOpen(view: "billing"): void })
         </Show>
 
         <Show when={!shared()}>
-        <section class="flex flex-col gap-3">
-          <h2 class="px-1 text-sm font-medium text-foreground">{t("Delete workspace")}</h2>
+        <section class="flex flex-col gap-3.5">
+          <h2 class={SECTION_HEADING}>{t("Delete workspace")}</h2>
           <DashboardSurfaceCard class="flex items-center gap-4">
-            <p class="min-w-0 flex-1 text-xs text-muted-foreground">
+            <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">
               {workspaces().length > 1
                 ? t("Removes {workspace} with its accounts, groups, posts, calendars and saved captions. Projects are not touched.", {
                     workspace: shownWorkspaceName(workspace().name),

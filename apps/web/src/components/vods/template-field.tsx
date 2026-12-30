@@ -103,7 +103,7 @@ export function TemplateField(props: { label: string; bare?: boolean; value: str
   return (
     <div class={props.bare ? "min-w-0 flex-1" : "flex flex-col gap-1.5"}>
       <Show when={!props.bare}>
-        <span class="text-xs font-medium text-(--plane-text-secondary)">{props.label}</span>
+        <span class="text-[13px] leading-5 font-medium text-(--plane-text-secondary)">{props.label}</span>
       </Show>
       <div
         ref={box}

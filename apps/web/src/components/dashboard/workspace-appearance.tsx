@@ -27,6 +27,7 @@ import { Icon } from "./dashboard-icon";
 import { PlaneIcon } from "./plane-icons";
 import { DashboardSurfaceCard } from "./shared";
 import { WorkspaceBadge, WorkspaceColorPicker } from "./workspace-switcher";
+import { SECTION_HEADING } from "./page-header";
 
 type IconType = WorkspaceIcon["type"];
 type Fit = "cover" | "contain";
@@ -181,13 +182,13 @@ export function WorkspaceAppearance() {
   const hasLogo = () => icon().type === "image";
 
   return (
-    <section class="flex flex-col gap-3">
-      <h2 class="px-1 text-sm font-medium text-foreground">{t("Customize")}</h2>
+    <section class="flex flex-col gap-3.5">
+      <h2 class={SECTION_HEADING}>{t("Customize")}</h2>
       <DashboardSurfaceCard class="flex flex-col divide-y divide-(--plane-border-subtle) p-0">
         <div class="flex items-center gap-3 p-4">
           <WorkspaceBadge workspace={workspace()} class="size-10 shrink-0 rounded-xl text-base" />
           <label class="flex min-w-0 flex-1 flex-col gap-1">
-            <span class="text-xs text-muted-foreground">{t("Name")}</span>
+            <span class="text-[13px] text-muted-foreground">{t("Name")}</span>
             <input
               class={fieldControl}
               maxLength={40}
@@ -220,8 +221,8 @@ export function WorkspaceAppearance() {
                   <PlaneIcon name="image-file" class="size-4" />
                 </span>
                 <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span class="text-xs text-foreground">{hasLogo() ? t("Your logo") : t("Drop a logo here")}</span>
-                  <span class="text-xs text-muted-foreground">{t("PNG, JPG, SVG, WebP or GIF. Shrunk to a small square, see-through parts show the color.")}</span>
+                  <span class="text-[14px] leading-5 text-foreground">{hasLogo() ? t("Your logo") : t("Drop a logo here")}</span>
+                  <span class="text-[13px] leading-5 text-muted-foreground">{t("PNG, JPG, SVG, WebP or GIF. Shrunk to a small square, see-through parts show the color.")}</span>
                 </div>
                 <Show when={source() && hasLogo()}>
                   <PageToggle
@@ -281,14 +282,14 @@ export function WorkspaceAppearance() {
                     apply({ icon: value ? { type: "letters", value } : { type: "letters" } });
                   }}
                 />
-                <span class="text-xs text-muted-foreground">
+                <span class="text-[13px] text-muted-foreground">
                   {t("Up to two letters")} · {t("Left empty, the name's first letter.")}
                 </span>
               </label>
             </Match>
 
             <Match when={tab() === "mark"}>
-              <p class="text-xs text-muted-foreground">{t("The plan.video mark: white on dark, black on light. Color doesn't apply to it.")}</p>
+              <p class="text-[13px] leading-5 text-muted-foreground">{t("The plan.video mark: white on dark, black on light. Color doesn't apply to it.")}</p>
             </Match>
           </Switch>
         </SettingRow>
@@ -320,7 +321,7 @@ function SettingRow(props: { label: string; control: JSX.Element; children?: JSX
   return (
     <div class="flex flex-col gap-3 px-4 py-3">
       <div class="flex min-h-7 items-center justify-between gap-4">
-        <span class="shrink-0 text-xs text-foreground">{props.label}</span>
+        <span class="shrink-0 text-[13px] text-foreground">{props.label}</span>
         {props.control}
       </div>
       {props.children}

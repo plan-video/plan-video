@@ -56,7 +56,7 @@ function Bar(props: { used: number; most: number }) {
 function UsageRow(props: { label: JSX.Element; hint?: string; used: number; most: number; value?: string; note?: string | null }) {
   return (
     <div class="flex flex-col gap-1.5">
-      <div class="flex items-center justify-between gap-3 text-xs">
+      <div class="flex items-center justify-between gap-3 text-[13px]">
         <span class="flex min-w-0 items-center gap-2">
           <span class={props.hint ? "shrink-0 text-foreground" : "min-w-0 truncate text-foreground"}>{props.label}</span>
           <Show when={props.hint}>
@@ -67,7 +67,7 @@ function UsageRow(props: { label: JSX.Element; hint?: string; used: number; most
       </div>
       <Bar used={props.used} most={props.most} />
       <Show when={props.note}>
-        <p class={props.used >= props.most ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>{props.note}</p>
+        <p class={props.used >= props.most ? "text-[13px] leading-5 text-destructive" : "text-[13px] leading-5 text-muted-foreground"}>{props.note}</p>
       </Show>
     </div>
   );
@@ -77,7 +77,7 @@ function UpgradeRow(props: { text: string }) {
   const [, setParams] = useSearchParams();
   return (
     <div class="flex flex-col gap-3 border-t border-border-strong pt-3 sm:flex-row sm:items-center">
-      <p class="min-w-0 flex-1 text-xs text-muted-foreground">{props.text}</p>
+      <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">{props.text}</p>
       <Button class="gap-0 pl-0 pr-2" onClick={() => setParams({ dashboard: "billing" })}>
         <span class="grid h-7 w-6 place-items-center overflow-clip">
           <Icon name="upgrade" class="size-6" />
@@ -97,7 +97,7 @@ function NetworksSection(props: { usage: PublisherUsage }) {
       <Show
         when={usage().x.posts.most > 0}
         fallback={
-          <div class="flex items-center justify-between gap-3 text-xs">
+          <div class="flex items-center justify-between gap-3 text-[13px]">
             <span class="text-foreground">X</span>
             <span class="text-muted-foreground">{t("Needs a paid plan")}</span>
           </div>
@@ -144,7 +144,7 @@ function PostsSection(props: { network: Resource<PublisherUsage>; onRetry: () =>
       <Switch>
         <Match when={network.error}>
           <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <p class="min-w-0 flex-1 text-xs text-muted-foreground">{network.error instanceof Error && network.error.message ? network.error.message : t("Usage isn't available right now.")}</p>
+            <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">{network.error instanceof Error && network.error.message ? network.error.message : t("Usage isn't available right now.")}</p>
             <Button variant="secondary" onClick={() => props.onRetry()}>
               {t("Try again")}
             </Button>

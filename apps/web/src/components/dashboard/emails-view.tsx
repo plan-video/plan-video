@@ -7,11 +7,10 @@ import { toast } from "somoto";
 
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { type ClipsReadyEmail, type EmailPreferenceColumn, useAuth } from "@/context/auth";
 import { msg, t } from "@/lib/i18n";
 
-import { DashboardDividedStack, DashboardInfoActionRow, DashboardScrollView, DashboardSurfaceCard, DashboardSurfaceSection } from "./shared";
+import { DashboardDividedStack, DashboardInfoActionRow, DashboardScrollView, DashboardSurfaceCard, DashboardSurfaceSection, DashboardToggleRow } from "./shared";
 
 const SWITCHES: readonly EmailPreferenceColumn[] = [
   "post_alerts_enabled",
@@ -26,21 +25,6 @@ const CLIPS_READY_CHOICES: { id: ClipsReadyEmail; label: string }[] = [
   { id: "closed", label: msg("If plan.video is closed") },
   { id: "never", label: msg("Never") },
 ];
-
-function EmailSwitchRow(props: { title: string; description: string; checked: boolean; onChange(checked: boolean): void }) {
-  return (
-    <Switch checked={props.checked} onChange={props.onChange} class="flex items-center gap-4">
-      <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
-        <span class="block text-foreground">{props.title}</span>
-        <span class="mt-1 block text-muted-foreground">{props.description}</span>
-      </SwitchLabel>
-      <SwitchInput aria-label={t("Email preference: {name}", { name: props.title })} />
-      <SwitchControl variant="compact">
-        <SwitchThumb variant="compact" />
-      </SwitchControl>
-    </Switch>
-  );
-}
 
 export function DashboardEmailsView() {
   const auth = useAuth();
@@ -84,7 +68,7 @@ export function DashboardEmailsView() {
   };
 
   const switchRow = (column: EmailPreferenceColumn, title: string, description: string) => (
-    <EmailSwitchRow title={title} description={description} checked={on(column)} onChange={(enabled) => void setSwitch(column, enabled).then(fail)} />
+    <DashboardToggleRow title={title} description={description} label={t("Email preference: {name}", { name: title })} checked={on(column)} onChange={(enabled) => void setSwitch(column, enabled).then(fail)} />
   );
 
   return (
@@ -101,38 +85,34 @@ export function DashboardEmailsView() {
         />
       </DashboardSurfaceCard>
 
-      <DashboardSurfaceSection title={t("Posts")}>
-        {switchRow("post_alerts_enabled", t("Post problems"), t("When a scheduled post or a VOD Studio part doesn't go out, or an account's login runs out."))}
-      </DashboardSurfaceSection>
-
-      <DashboardSurfaceSection title="Clip Studio">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-          <div class="min-w-0 flex-1 pr-4 text-xs">
-            <span class="block text-foreground">{t("Clips ready")}</span>
-            <span class="mt-1 block text-muted-foreground">{t("When Clip Studio finishes finding clips in a stream.")}</span>
+      <DashboardSurfaceSection title={t("Notifications")}>
+        <DashboardDividedStack>
+          {switchRow("post_alerts_enabled", t("Post problems"), t("When a scheduled post or a VOD Studio part doesn't go out, or an account's login runs out."))}
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+            <div class="min-w-0 flex-1 pr-4">
+              <span class="block text-[14px] leading-5 text-foreground">{t("Clips ready")}</span>
+              <span class="mt-0.5 block text-[13px] leading-5 text-muted-foreground">{t("When Clip Studio finishes finding clips in a stream.")}</span>
+            </div>
+            <Select<(typeof CLIPS_READY_CHOICES)[number]>
+              class="w-full shrink-0 sm:w-48"
+              options={CLIPS_READY_CHOICES}
+              value={CLIPS_READY_CHOICES.find((choice) => choice.id === clipsReady())}
+              onChange={(choice) => choice && void setClips(choice.id).then(fail)}
+              optionValue="id"
+              optionTextValue="label"
+              gutter={4}
+              itemComponent={(itemProps) => <SelectItem item={itemProps.item}>{t(itemProps.item.rawValue.label)}</SelectItem>}
+            >
+              <SelectTrigger aria-label={t("Email preference: {name}", { name: t("Clips ready") })} class="border border-(--border-input) focus-ring">
+                <SelectValue<(typeof CLIPS_READY_CHOICES)[number]>>{(state) => t(state.selectedOption()?.label ?? "")}</SelectValue>
+              </SelectTrigger>
+              <SelectPortal>
+                <SelectContent />
+              </SelectPortal>
+            </Select>
           </div>
-          <Select<(typeof CLIPS_READY_CHOICES)[number]>
-            class="w-full shrink-0 sm:w-48"
-            options={CLIPS_READY_CHOICES}
-            value={CLIPS_READY_CHOICES.find((choice) => choice.id === clipsReady())}
-            onChange={(choice) => choice && void setClips(choice.id).then(fail)}
-            optionValue="id"
-            optionTextValue="label"
-            gutter={4}
-            itemComponent={(itemProps) => <SelectItem item={itemProps.item}>{t(itemProps.item.rawValue.label)}</SelectItem>}
-          >
-            <SelectTrigger aria-label={t("Email preference: {name}", { name: t("Clips ready") })} class="border border-(--border-input) focus-ring">
-              <SelectValue<(typeof CLIPS_READY_CHOICES)[number]>>{(state) => t(state.selectedOption()?.label ?? "")}</SelectValue>
-            </SelectTrigger>
-            <SelectPortal>
-              <SelectContent />
-            </SelectPortal>
-          </Select>
-        </div>
-      </DashboardSurfaceSection>
-
-      <DashboardSurfaceSection title="VOD Studio">
-        {switchRow("vod_review_enabled", t("New streams to review"), t("When a stream Auto-scan went through is ready to publish."))}
+          {switchRow("vod_review_enabled", t("New streams to review"), t("When a stream Auto-scan went through is ready to publish."))}
+        </DashboardDividedStack>
       </DashboardSurfaceSection>
 
       <DashboardSurfaceSection title={t("From plan.video")}>
@@ -143,11 +123,9 @@ export function DashboardEmailsView() {
         </DashboardDividedStack>
       </DashboardSurfaceSection>
 
-      <DashboardSurfaceSection title={t("Always sent")}>
-        <p class="text-xs text-muted-foreground">
-          {t("Sign-in links, password resets and emails about your payments always come, because your account needs them.")}
-        </p>
-      </DashboardSurfaceSection>
+      <p class="-mt-6 text-[13px] leading-5 text-muted-foreground">
+        {t("Sign-in links, password resets and emails about your payments always come, because your account needs them.")}
+      </p>
     </DashboardScrollView>
   );
 }

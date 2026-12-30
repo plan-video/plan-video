@@ -56,12 +56,12 @@ function UsageSummary(props: { used: number; limit: number; label: string }) {
           {rich("{used} <muted>of {limit}</muted>", {
             used: size(props.used),
             limit: size(props.limit),
-            muted: (text) => <span class="text-sm text-muted-foreground">{text}</span>,
+            muted: (text) => <span class="text-[13px] text-muted-foreground">{text}</span>,
           })}
         </p>
-        <p class="text-xs text-muted-foreground">{props.label}</p>
+        <p class="text-[13px] leading-5 text-muted-foreground">{props.label}</p>
       </div>
-      <p class="shrink-0 text-xs text-muted-foreground tabular-nums">{t("{size} available", { size: size(Math.max(0, props.limit - props.used)) })}</p>
+      <p class="shrink-0 text-[13px] text-muted-foreground tabular-nums">{t("{size} available", { size: size(Math.max(0, props.limit - props.used)) })}</p>
     </div>
   );
 }
@@ -87,7 +87,7 @@ function CloudUsageDetails(props: { usage: CloudUsage }) {
       <div class="flex flex-col gap-2 pt-1">
         <For each={PARTS}>
           {(part) => (
-            <div class="flex items-center gap-2 text-xs">
+            <div class="flex items-center gap-2 text-[13px]">
               <span class={`size-2 shrink-0 rounded-full ${part.tone}`} />
               <span class="text-foreground">{t(part.label)}</span>
               <span class="min-w-0 flex-1 truncate text-muted-foreground">{t(part.hint)}</span>
@@ -97,7 +97,7 @@ function CloudUsageDetails(props: { usage: CloudUsage }) {
         </For>
       </div>
       <Show when={ratio() >= 0.9}>
-        <p class="text-xs text-destructive">
+        <p class="text-[13px] text-destructive">
           {ratio() >= 1
             ? t("Cloud storage is full. New files stay in this browser, and other browsers won't get them.")
             : t("Cloud storage is almost full.")}{" "}
@@ -106,7 +106,7 @@ function CloudUsageDetails(props: { usage: CloudUsage }) {
       </Show>
       <Show when={free()}>
         <div class="flex flex-col gap-3 border-t border-border-strong pt-3 sm:flex-row sm:items-center">
-          <p class="min-w-0 flex-1 text-xs text-muted-foreground">{t("Creator comes with {limit} of cloud storage.", { limit: t(CREATOR_LIMIT) })}</p>
+          <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">{t("Creator comes with {limit} of cloud storage.", { limit: t(CREATOR_LIMIT) })}</p>
           <Button class="gap-0 pl-0 pr-2" onClick={() => setParams({ dashboard: "billing" })}>
             <span class="grid h-7 w-6 place-items-center overflow-clip">
               <Icon name="upgrade" class="size-6" />
@@ -129,13 +129,13 @@ function CloudStorageSection() {
     >
       <Switch>
         <Match when={!cloudEnabled}>
-          <p class="text-xs text-muted-foreground">
+          <p class="text-[13px] leading-5 text-muted-foreground">
             {t("Cloud storage is only on plan.video. It's off in local development.")}
           </p>
         </Match>
         <Match when={usage.error}>
           <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <p class="min-w-0 flex-1 text-xs text-muted-foreground">
+            <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">
               {usage.error instanceof Error && usage.error.message ? usage.error.message : t("Cloud storage isn't available right now.")}
             </p>
             <Button variant="secondary" onClick={() => void refetch()}>

@@ -73,7 +73,7 @@ function DashboardClaudeSection() {
             action={
               <div class="flex shrink-0 items-center gap-2 max-md:w-full">
                 <div class="flex h-7 w-41 items-center rounded-md bg-input px-2 max-md:min-w-0 max-md:flex-1">
-                  <span class="min-w-0 flex-1 truncate text-xs text-foreground">{CONNECTOR_URL}</span>
+                  <span class="min-w-0 flex-1 truncate text-[13px] text-foreground">{CONNECTOR_URL}</span>
                 </div>
                 <Button variant="secondary" onClick={copy}>
                   {copied() ? t("Copied!") : t("Copy URL")}
@@ -82,7 +82,7 @@ function DashboardClaudeSection() {
             }
           />
         </DashboardSurfaceCard>
-        <p class="px-2 pt-3 text-xs text-muted-foreground">
+        <p class="pt-3 text-[13px] leading-5 text-muted-foreground">
           {t(
             "Sign in with your plan.video account, then ask Claude to write, schedule, move or publish your posts. It asks you here before it publishes or deletes anything.",
           )}

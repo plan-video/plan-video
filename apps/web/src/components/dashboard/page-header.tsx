@@ -109,10 +109,13 @@ function DashboardCrumbItem(props: { crumb: DashboardCrumb; last: boolean; small
   );
 }
 
-export function DashboardGroupLabel(props: { children: JSX.Element; action?: JSX.Element; class?: string }) {
+/** A settings section's name, as large as Clip Studio's row headings. */
+export const SECTION_HEADING = "min-h-7 truncate text-[20px] leading-7 font-medium tracking-[-0.025em] text-foreground";
+
+export function DashboardGroupLabel(props: { children: JSX.Element; action?: JSX.Element; class?: string; large?: boolean }) {
   return (
-    <div class={cx("flex min-h-5 items-center gap-2", props.class)}>
-      <h2 class="min-w-0 flex-1 truncate text-sm leading-5 font-medium text-foreground">{props.children}</h2>
+    <div class={cx("flex items-center gap-2", props.large ? "min-h-7" : "min-h-5", props.class)}>
+      <h2 class={cx("min-w-0 flex-1", props.large ? SECTION_HEADING : "truncate text-sm leading-5 font-medium text-foreground")}>{props.children}</h2>
       {props.action}
     </div>
   );

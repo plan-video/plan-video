@@ -31,14 +31,12 @@ type DashboardHelpExternalRowProps = {
 
 function DashboardHelpExternalRow(props: DashboardHelpExternalRowProps) {
   return (
-    <div class="flex h-4 w-full items-center gap-4 rounded-md text-xs text-foreground outline-none focus-ring">
+    <a href={props.href} target="_blank" rel="noreferrer" class="group flex h-5 w-full items-center gap-4 rounded-sm text-[14px] text-foreground outline-none focus-ring">
       <span class="min-w-0 flex-1 truncate text-left">
         {props.label}
       </span>
-      <a href={props.href} target="_blank" class="rounded-sm press focus-ring">
-        <Icon name="external-link" class="text-foreground" />
-      </a>
-    </div>
+      <Icon name="external-link" class="text-muted-foreground transition-colors group-hover:text-foreground" />
+    </a>
   );
 }
 
@@ -53,7 +51,7 @@ function DashboardHelpUserIdRow(props: DashboardHelpUserIdRowProps) {
       <DashboardLabelValue
         label={t("User id")}
         value={props.value}
-        valueClass="truncate text-xs"
+        valueClass="truncate text-[13px]"
       />
       <Button variant="secondary" onClick={props.onCopy}>
         {t("Copy")}

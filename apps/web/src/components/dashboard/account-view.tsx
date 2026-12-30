@@ -46,7 +46,7 @@ type DashboardAccountStatusProps = {
 function DashboardAccountStatus(props: DashboardAccountStatusProps) {
   return (
     <span
-      class="truncate text-xs"
+      class="truncate text-[13px] leading-5"
       classList={{
         "text-primary": props.tone === "primary",
         "text-muted-foreground": props.tone !== "primary",
@@ -82,16 +82,16 @@ function DashboardAccountInfoRow(props: {
         <Show
           when={props.status}
           fallback={
-            <p class="truncate text-foreground text-xs">
+            <p class="truncate text-foreground text-[14px] leading-5">
               {props.label}
             </p>
           }
         >
-          <div class="flex min-w-0 items-center gap-1">
-            <p class="truncate text-foreground text-xs">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <p class="truncate text-foreground text-[14px] leading-5">
               {props.label}
             </p>
-            <span class="text-muted-foreground text-xs">
+            <span class="text-muted-foreground text-[13px]">
               {"\u00B7"}
             </span>
             <DashboardAccountStatus
@@ -254,8 +254,8 @@ function DashboardAccountPersonalDetailsSection() {
 
   return (
     <DashboardTitledSection title={t("Personal details")}>
-      <div class="overflow-hidden rounded-xl border border-(--plane-border-subtle) bg-(--plane-surface-1)">
-        <div class="flex items-center gap-4 px-4 py-5">
+      <div class="overflow-hidden rounded-xl bg-(--plane-layer-1)">
+        <div class="flex items-center gap-4 p-5">
           <button
             type="button"
             class="group relative size-14 shrink-0 overflow-hidden rounded-full outline-none press focus-ring"
@@ -282,10 +282,10 @@ function DashboardAccountPersonalDetailsSection() {
           <input ref={fileInputRef} type="file" accept="image/*" class="hidden" onChange={handleAvatarUpload} />
 
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span class="truncate text-sm font-medium text-(--plane-text-primary)">
+            <span class="truncate text-[16px] leading-6 font-medium tracking-[-0.01em] text-(--plane-text-primary)">
               {displayName() || <span class="text-(--plane-text-tertiary)">{t("Add your name")}</span>}
             </span>
-            <span class="truncate text-xs text-(--plane-text-tertiary)">{auth.user()?.email}</span>
+            <span class="truncate text-[13px] leading-5 text-(--plane-text-tertiary)">{auth.user()?.email}</span>
           </div>
 
           <div class="flex shrink-0 items-center gap-1.5">
@@ -300,13 +300,13 @@ function DashboardAccountPersonalDetailsSection() {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-4 border-t border-(--plane-border-subtle) px-4 py-5 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 border-t border-(--plane-border-subtle-1) p-5 sm:grid-cols-2">
           {nameField(msg("First name"), firstName, setFirstName, "given-name")}
           {nameField(msg("Last name"), lastName, setLastName, "family-name")}
         </div>
 
-        <div class="flex min-h-12 items-center gap-3 border-t border-(--plane-border-subtle) bg-(--plane-fill-faint) px-4 py-2.5">
-          <p class="min-w-0 flex-1 text-xs text-(--plane-text-tertiary)">
+        <div class="flex min-h-12 items-center gap-3 px-5 pb-5">
+          <p class="min-w-0 flex-1 text-[13px] leading-5 text-(--plane-text-tertiary)">
             {changed() ? t("You have unsaved changes.") : t("Shown on your profile across plan.video.")}
           </p>
           <Show when={changed()}>
@@ -368,6 +368,8 @@ function DashboardAccountLoginSecuritySection() {
           actionLabel={t("Change email")}
           onClick={() => setModalOpen(true)}
         />
+        <DashboardAccountLinkedGoogleRow />
+        <DashboardAccountSessionRow />
       </DashboardDividedStack>
 
       <DashboardFormModal
@@ -409,24 +411,22 @@ function DashboardAccountLoginSecuritySection() {
   );
 }
 
-function DashboardAccountActiveSessionsSection() {
+function DashboardAccountSessionRow() {
   const auth = useAuth();
 
   return (
-    <DashboardSurfaceSection title={t("Active sessions")}>
-      <DashboardAccountInfoRow
-        icon="mac-device"
-        label={t("Current session")}
-        status={t("Active")}
-        statusTone="primary"
-        actionLabel={t("Log out")}
-        onClick={auth.signOut}
-      />
-    </DashboardSurfaceSection>
+    <DashboardAccountInfoRow
+      icon="mac-device"
+      label={t("Current session")}
+      status={t("Active")}
+      statusTone="primary"
+      actionLabel={t("Log out")}
+      onClick={auth.signOut}
+    />
   );
 }
 
-function DashboardAccountLinkedAccountsSection() {
+function DashboardAccountLinkedGoogleRow() {
   const auth = useAuth();
   const [busy, setBusy] = createSignal(false);
 
@@ -455,23 +455,19 @@ function DashboardAccountLinkedAccountsSection() {
   // Manual linking is off in Supabase (a link could be finished in someone else's browser), so this only disconnects.
   return (
     <Show when={identity("google")}>
-      <DashboardSurfaceSection title={t("Linked accounts")}>
-        <DashboardDividedStack>
-          <DashboardAccountInfoRow
-            icon="social.google"
-            label="Google"
-            status={t("Connected")}
-            description={
-              onlyWayIn("google")
-                ? t("It's how you sign in, so it can't be disconnected.")
-                : (identity("google")?.identity_data?.email as string | undefined)
-            }
-            actionLabel={t("Disconnect")}
-            actionDisabled={busy() || onlyWayIn("google")}
-            onClick={() => void disconnect()}
-          />
-        </DashboardDividedStack>
-      </DashboardSurfaceSection>
+      <DashboardAccountInfoRow
+        icon="social.google"
+        label="Google"
+        status={t("Connected")}
+        description={
+          onlyWayIn("google")
+            ? t("It's how you sign in, so it can't be disconnected.")
+            : (identity("google")?.identity_data?.email as string | undefined)
+        }
+        actionLabel={t("Disconnect")}
+        actionDisabled={busy() || onlyWayIn("google")}
+        onClick={() => void disconnect()}
+      />
     </Show>
   );
 }
@@ -608,8 +604,6 @@ export function DashboardAccountView() {
     <DashboardScrollView>
       <DashboardAccountPersonalDetailsSection />
       <DashboardAccountLoginSecuritySection />
-      <DashboardAccountActiveSessionsSection />
-      <DashboardAccountLinkedAccountsSection />
       <DashboardAccountPlanSection />
       <DashboardAccountEmailsSection />
       <DashboardAccountDangerZoneSection />
