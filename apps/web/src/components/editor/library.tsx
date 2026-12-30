@@ -43,12 +43,14 @@ import { klipyFile, klipyOn, klipyUsed, type KlipyItem, type KlipyKind } from "@
 import { playEnter, playTabEnter } from "@/lib/motion";
 import { GAME_SHELVES, PICTURE_SHELVES, headShot, searchShelf, type LibraryPicture } from "@/lib/picture-library";
 import { SOCIAL_STICKERS, STICKER_NETWORKS } from "@/lib/social-stickers";
+import { twitchAvailable } from "@/lib/twitch-live";
 
 import { libraryPlace, openLibrary, type LibraryPlace } from "./editor-view";
 import { KlipyTiles } from "./klipy-tiles";
 import { NearEnd } from "./near-end";
 import { ProjectTemplates, TemplatesSoon, templatesOn } from "./project-templates";
 import { FoundStickers, SocialStickers } from "./social-stickers";
+import { EmoteShelf, EmoteTiles, TwitchIcon, useTwitchEmotes } from "./twitch-emotes";
 
 const picturesOf = (id: (typeof PICTURE_SHELVES)[number]["id"]) => PICTURE_SHELVES.find((shelf) => shelf.id === id)!.pictures;
 const LISTED = EXTENSIONS.filter((extension) => !extension.unlisted);
@@ -70,6 +72,7 @@ const PLACES: Branch[] = [
     ],
   },
   { id: "social", label: msg("Social stickers"), icon: SocialIcon },
+  { id: "emotes", label: msg("Twitch emotes"), icon: TwitchIcon },
   ...(klipyOn
     ? [
         { id: "gifs" as const, label: msg("GIFs"), icon: GifIcon },
@@ -88,6 +91,9 @@ const klipyPlace = (): KlipyKind | null => {
   const place = libraryPlace();
   return place === "gifs" || place === "memes" || place === "stickers" ? place : null;
 };
+
+/** Places whose search looks through themselves alone. */
+const searchesItself = () => !!klipyPlace() || libraryPlace() === "emotes";
 
 // Kept while another tab is open.
 const [query, setQuery] = createSignal("");
@@ -195,15 +201,17 @@ export function Library() {
 
   const words = () => query().trim().toLowerCase();
   const link = () => gifLink(query());
+  const twitch = useTwitchEmotes(() => libraryPlace() === "emotes" || (!!words() && !searchesItself()));
 
   const found = createMemo(() => {
     const wanted = words();
-    if (!wanted || klipyPlace()) return null;
+    if (!wanted || searchesItself()) return null;
     const extensions = LISTED.filter((extension) => matches(wanted, `${t(extension.name)} ${extension.tag ?? ""} ${t(extension.summary)}`));
     return {
       killfeeds: extensions.filter((extension) => KILLFEEDS.includes(extension)),
       chats: extensions.filter(isChat),
       characters: searchShelf(GAME_SHELVES.flatMap((shelf) => shelf.pictures), wanted),
+      emotes: twitch.emotes().filter((emote) => matches(wanted, emote.name)),
       emojis: searchShelf(picturesOf("reactions"), wanted),
       social: socialFound(wanted),
     };
@@ -249,6 +257,9 @@ export function Library() {
                     <Match when={libraryPlace() === "social"}>
                       <Shelf><SocialStickers /></Shelf>
                     </Match>
+                    <Match when={libraryPlace() === "emotes"}>
+                      <Shelf><EmoteShelf from={twitch} search={link() ? "" : query()} /></Shelf>
+                    </Match>
                     <Match when={klipyPlace()}>
                       {(kind) => <Shelf><KlipyTiles kind={kind()} search={link() ? "" : query()} onAdd={addKlipy} /></Shelf>}
                     </Match>
@@ -265,6 +276,7 @@ export function Library() {
                     <Results title={t("Killfeeds")} when={results().killfeeds.length}><KillfeedRows extensions={results().killfeeds} /></Results>
                     <Results title={t("Chats")} when={results().chats.length}><ExtensionTiles extensions={results().chats} /></Results>
                     <Results title={t("Social stickers")} when={results().social.stickers.length}><FoundStickers {...results().social} onNameless={toSocial} /></Results>
+                    <Results title={t("Twitch emotes")} when={results().emotes.length}><EmoteTiles emotes={results().emotes} /></Results>
                     <Show when={nothing()}>
                       <p class="py-8 text-center text-muted-foreground">{link() ? t("Press Enter to add it.") : t("Nothing matches that.")}</p>
                     </Show>
@@ -325,7 +337,7 @@ function LibraryBar(props: { link: GifLink | null }) {
         <input
           type="text"
           value={query()}
-          placeholder={klipyPlace() ? t("Search KLIPY") : t("Search or paste a GIF link")}
+          placeholder={klipyPlace() ? t("Search KLIPY") : libraryPlace() === "emotes" ? t("Search emotes") : t("Search or paste a GIF link")}
           aria-label={t("Search the library")}
           autocomplete="off"
           spellcheck={false}
@@ -356,7 +368,7 @@ function LibraryBar(props: { link: GifLink | null }) {
 function Tree() {
   return (
     <nav class="min-h-0 flex-1 overflow-y-auto p-2" aria-label={t("Library")}>
-      <For each={PLACES}>{(branch) => <TreeBranch branch={branch} />}</For>
+      <For each={PLACES.filter((branch) => !("id" in branch) || branch.id !== "emotes" || twitchAvailable())}>{(branch) => <TreeBranch branch={branch} />}</For>
     </nav>
   );
 }
@@ -388,7 +400,7 @@ function TreeBranch(props: { branch: Branch }) {
     openLibrary(id);
     if (!fromKlipy || !klipyPlace()) setQuery("");
   };
-  const here = (id: LibraryPlace) => libraryPlace() === id && (!!klipyPlace() || !query().trim());
+  const here = (id: LibraryPlace) => libraryPlace() === id && (searchesItself() || !query().trim());
   const places = () => ("places" in props.branch ? props.branch.places : []);
   const emojisOpen = () => here("emojis") && open();
   const pressEmojis = () => {

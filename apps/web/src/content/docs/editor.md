@@ -43,11 +43,12 @@ Open **Library** on the left to add something ready-made. Click a picture to put
 - **Templates:** coming soon. See [Templates](#templates).
 - **Games:** characters from Valorant, League of Legends, Fortnite, Overwatch, Marvel Rivals, Apex Legends, Rainbow Six Siege, Dota 2 and Deadlock, and **Killfeeds**.
 - **Social stickers:** your name with a network's logo, animated or still. See [Social stickers](#social-stickers).
+- **Twitch emotes:** your channel's own emotes, and the ones it has on 7TV and BTTV, still and animated. Type your channel's name once; it's kept for the workspace, and starts as your own channel when Clip Studio knows it. You don't have to connect anything. Short animated ones play over for about five seconds, longer ones play once, and still ones stay until the video ends. This needs an account.
 - **GIFs**, **Memes** and **Stickers** from KLIPY: what's popular now, or type in the search box to find one. Point at one to see it move. GIFs and stickers play over and over for about five seconds.
 - **Emojis**.
 - **Chat message**, the button at the bottom of the list: chat messages and comments you write yourself, drawn the way Twitch, YouTube, TikTok and other apps show them. See [Chats and comments](#chats-and-comments).
 
-Search at the top looks through everything but the layouts, and in **GIFs**, **Memes** and **Stickers** it searches KLIPY. Paste a link to a GIF there and press <kbd>Enter</kbd> to add it.
+Search at the top looks through everything but the layouts, and in **GIFs**, **Memes** and **Stickers** it searches KLIPY. In **Twitch emotes** it looks through the channel's emotes. Paste a link to a GIF there and press <kbd>Enter</kbd> to add it.
 
 ### On the timeline
 
@@ -129,7 +130,7 @@ Press <kbd>↵</kbd> to use the first result, or <kbd>↑</kbd> <kbd>↓</kbd> t
 
 Click **Assistant** under the preview and the chat opens to the right of it. Type what you want in your own words. It makes the edit for you, or answers your question.
 
-- **Ask for an edit:** "cut the long pauses", "add captions in yellow", "zoom in when I say best wave", "put a title at the start", "make it square for Instagram". It can cut, trim, move and split clips, add text, captions, effects, hook camera moves, transitions, social stickers and your project's files, and change color, sound and size.
+- **Ask for an edit:** "cut the long pauses", "add captions in yellow", "zoom in when I say best wave", "put a title at the start", "make it square for Instagram". It can cut, trim, move and split clips, add text, captions, effects, hook camera moves, transitions, social stickers, Twitch emotes and your project's files, and change color, sound and size.
 - **Ask a question:** about your video, or how something in plan.video works.
 - **"This" and "here"** mean what you've selected, or what's at the playhead. The box shows the name of what's selected.
 

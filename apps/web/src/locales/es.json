@@ -5694,5 +5694,12 @@
   "One from the stream's game, picked for each video": "Uno del juego del directo, elegido para cada vídeo",
   "The game's own art, picked for each video": "Arte del propio juego, elegido para cada vídeo",
   "Game art": "Arte del juego",
-  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "Título corto"
+  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "Título corto",
+  "Twitch emotes": "Emotes de Twitch",
+  "Emotes": "Emotes",
+  "With a free account, you can add your channel’s Twitch emotes to your video.": "Con una cuenta gratis, puedes añadir a tu vídeo los emotes de tu canal de Twitch.",
+  "Type your channel’s name to see its emotes here.": "Escribe el nombre de tu canal para ver aquí sus emotes.",
+  "Twitch has no channel with that name.": "En Twitch no hay ningún canal con ese nombre.",
+  "{name} has no emotes yet.": "{name} aún no tiene emotes.",
+  "Search emotes": "Buscar emotes"
 }

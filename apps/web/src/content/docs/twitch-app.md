@@ -1,5 +1,7 @@
 Clip Studio can clip a stream while it's live: when someone types one of the streamer's chat commands, such as `!clip`, plan.video makes a Twitch clip of that moment and replies in chat with the link, from a bot account of your own. This needs a Twitch app, a Twitch account for the bot, and the `twitch` service. Without them, Clip Studio still finds clips in past streams.
 
+The same app and service list a channel's emotes, with the ones it has on 7TV and BTTV, for **Twitch emotes** in the editor's library, which is left out without them. That part doesn't need the bot, and 7TV and BTTV need no keys.
+
 ## Create the app
 
 <Steps>

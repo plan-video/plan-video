@@ -35,6 +35,7 @@ import { addSocialSticker } from "@/engine/social-sticker";
 import { addTextStyle } from "@/engine/text-presets";
 import { textStyles } from "@/engine/title-styles";
 import { clipSpots, joinSpot, removeTransitions, sceneJoins, spotAt, clearTransition, spotTransition, transitionSeconds, writeTransition } from "@/engine/transitions";
+import { addTwitchEmote } from "@/engine/twitch-emote";
 import { cutByCaption, cutSceneSeconds } from "@/lib/caption-cut";
 import { listWords, mergeRanges, type TimeRange } from "@/lib/caption-edit";
 import { clipsWithSound } from "@/lib/caption-parts";
@@ -45,6 +46,8 @@ import { sceneSound } from "@/lib/scene-audio";
 import { SOCIAL_STICKERS, STICKER_NETWORKS, stickerName } from "@/lib/social-stickers";
 import { fillerRanges, pauseRanges, quietRanges } from "@/lib/transcript-cuts";
 import { searchRows, transcriptRows } from "@/lib/transcript-rows";
+import { twitchLogin } from "@/lib/twitch-clips";
+import { emoteNamed, twitchEmotes } from "@/lib/twitch-emotes";
 
 import { captionFile, readCaptionWords } from "./caption-words";
 import { activeScene, captureFrames, describe, frameRate, gesture, idOf, resolve, resolveAll, round, runTool, toBase64, type NodeView } from "./tools";
@@ -62,6 +65,8 @@ export type AssistantToolContext = {
   pastChats(query: { chat?: string; search?: string }): Promise<string>;
   /** Adds captions to a scene without any, or with `clips`, what's said in those alone. False when it didn't. */
   captionScene(scene: Entity, template?: CaptionTemplate, clips?: Entity[]): Promise<boolean>;
+  /** The Twitch channel whose emotes the person uses, when that's known. */
+  emoteChannel(): Promise<string | null>;
 };
 
 export type AssistantToolOutput = { text: string; images?: ImageBlock[] };
@@ -522,6 +527,27 @@ async function addSticker(world: World, input: Input): Promise<string> {
   return JSON.stringify({ added: idOf(entity) });
 }
 
+/** A channel can have a thousand on 7TV. */
+const MOST_EMOTE_NAMES = 200;
+
+async function addEmote({ world, emoteChannel }: AssistantToolContext, input: Input): Promise<string> {
+  activeScene(world);
+  const channel = text(input.channel) ? twitchLogin(text(input.channel)) : await emoteChannel();
+  if (!channel) throw new Error("Pass the name of the Twitch channel the emote is from. Ask when you don't know it.");
+  const { channel: known, emotes } = await twitchEmotes(channel);
+  if (!known) throw new Error(`Twitch has no channel named ${JSON.stringify(channel)}.`);
+  const emote = emoteNamed(emotes, text(input.emote));
+  if (!emote) {
+    if (!emotes.length) throw new Error(`${known.name} has no emotes yet.`);
+    const close = emotes.filter((option) => option.name.toLowerCase().includes(text(input.emote).trim().toLowerCase()));
+    const some = close.length ? close : emotes;
+    throw new Error(`${known.name} has no single emote by that name. ${close.length ? "Close ones" : "Some it has"}: ${some.slice(0, MOST_EMOTE_NAMES).map((option) => option.name).join(", ")}${some.length > MOST_EMOTE_NAMES ? `, and ${some.length - MOST_EMOTE_NAMES} more. Pass part of a name to narrow them` : ""}.`);
+  }
+  const entity = await addTwitchEmote(world, emote, input.start === undefined ? {} : { start: moment(input.start, "start") });
+  if (!entity) throw new Error("The emote couldn't be added.");
+  return JSON.stringify({ added: idOf(entity), emote: emote.name });
+}
+
 function setCamera(world: World, input: Input): string {
   activeScene(world);
   const camera = HOOK_CAMERAS.find((option) => option.id === input.move);
@@ -594,6 +620,7 @@ export const ASSISTANT_TOOLS: Record<string, Tool> = {
   },
   add_styled_text: ({ world }, input) => addText(world, input),
   add_social_sticker: ({ world }, input) => addSticker(world, input),
+  add_twitch_emote: addEmote,
   set_hook_camera: ({ world }, input) => setCamera(world, input),
   show: ({ world }, input) => show(world, input),
   undo: ({ world }, input) => undo(world, input),
@@ -626,7 +653,7 @@ const LABEL_OF: Record<string, string> = {
   get_editor_state: "video", list_files: "video", look_at_frames: "picture", get_transcript: "words", get_caption_words: "words",
   add_file: "file", move_clip: "clips", trim_clip: "clips", split_clips: "clips", cut_video: "cut", tidy_speech: "cut",
   set_captions: "captions", edit_caption_words: "captions", add_effect: "effects", auto_zoom: "effects", set_hook_camera: "effects", set_transitions: "effects",
-  add_styled_text: "text", add_social_sticker: "sticker", undo: "undo", read_docs: "docs", past_chats: "chats",
+  add_styled_text: "text", add_social_sticker: "sticker", add_twitch_emote: "sticker", undo: "undo", read_docs: "docs", past_chats: "chats",
 };
 
 export function assistantToolLabel(name: string, status: "running" | "done" | "error"): string {

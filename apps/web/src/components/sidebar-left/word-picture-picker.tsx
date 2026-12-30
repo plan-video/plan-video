@@ -12,6 +12,7 @@ import { assetName, type Asset, type AssetLibrary } from "@plan.video/assets";
 import { KlipyTiles } from "@/components/editor/klipy-tiles";
 import { klipyAsset } from "@/components/editor/library";
 import { NearEnd } from "@/components/editor/near-end";
+import { useTwitchEmotes } from "@/components/editor/twitch-emotes";
 import { AssetThumbnail } from "@/components/ui/asset-thumbnail";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
@@ -19,13 +20,15 @@ import { pickAndImport } from "@/engine/asset-actions";
 import { keptAsset } from "@/engine/generated-asset";
 import { useLibrary } from "@/engine/library";
 import { isLibraryPicture, libraryPictureAsset, pictureShare } from "@/engine/library-picture";
+import { EMOTE_SHARE, isEmoteAsset, twitchEmoteAsset } from "@/engine/twitch-emote";
 import { isPictureAsset } from "@/engine/word-pictures";
 import { msg, t } from "@/lib/i18n";
 import { klipyOn, klipyUsed, type KlipyItem, type KlipyKind } from "@/lib/klipy";
 import { loadMediaLibrary, markMediaUsed, mediaFile, mediaItems, type MediaItem } from "@/lib/media-library";
 import { GAME_SHELVES, PICTURE_SHELVES, headShot, searchShelf, type GameId, type LibraryPicture } from "@/lib/picture-library";
+import { emoteChannel, emoteCrossOrigin, emoteUrl } from "@/lib/twitch-emotes";
 
-type Place = "reactions" | GameId | "stickers" | "memes" | "library";
+type Place = "reactions" | GameId | "emotes" | "stickers" | "memes" | "library";
 
 /** Tiles made at a time: hundreds at once freeze the page for a moment. */
 const STEP = 48;
@@ -40,7 +43,7 @@ export type PictureTarget = () => (asset: Asset, share?: number) => void;
 
 const mediaKey = (item: MediaItem) => JSON.stringify({ type: "media-library", id: item.id });
 /** Files these shelves made in the project, which have their own tile already. */
-const MADE_HERE = /"type":"(library-picture|media-library|klipy)"/;
+const MADE_HERE = /"type":"(library-picture|media-library|klipy|twitch-emote)"/;
 
 /**
  * A ready-made picture, one from the user's Library or one of the project's files, handed on as a file of the project.
@@ -85,6 +88,19 @@ export function WordPicturePicker(props: { current?: Asset; target: PictureTarge
     const inProject = new Set(own().map((asset) => asset.stat?.size));
     return mediaItems().filter((item) => item.kind === "image" && !inProject.has(item.size) && (wanted() ? named(item.name) : !isCurrentMedia(item)));
   });
+  const twitch = useTwitchEmotes(() => place() === "emotes" || !!wanted());
+  const emotes = createMemo(() => {
+    if (wanted()) return twitch.emotes().filter((emote) => named(emote.name));
+    return place() === "emotes" ? twitch.emotes().filter((emote) => !props.current || !isEmoteAsset(props.current, emote)) : [];
+  });
+  const emotesNote = () => {
+    if (twitch.loading()) return t("Loading…");
+    if (twitch.failed() || twitch.away().length) return t("These couldn't be loaded.");
+    const channel = twitch.channel();
+    return channel ? t("{name} has no emotes yet.", { name: channel.name }) : t("Twitch has no channel with that name.");
+  };
+  // Its button goes when the workspace has no channel to show.
+  createEffect(() => place() === "emotes" && !emoteChannel() && setPlace("reactions"));
   createEffect(on([place, query], () => {
     setCount(STEP);
     scroller.scrollTop = 0;
@@ -185,6 +201,9 @@ export function WordPicturePicker(props: { current?: Asset; target: PictureTarge
             </DropdownMenuContent>
           </DropdownMenuPortal>
         </DropdownMenu>
+        <Show when={emoteChannel()}>
+          <Shelf id="emotes" label={msg("Emotes")} />
+        </Show>
         <Show when={klipyOn}>
           <Shelf id="stickers" label={msg("Stickers")} />
           <Shelf id="memes" label={msg("Memes")} />
@@ -223,13 +242,23 @@ export function WordPicturePicker(props: { current?: Asset; target: PictureTarge
               </Tile>
             )}
           </For>
+          <For each={emotes().slice(0, count())}>
+            {(emote) => (
+              <Tile name={emote.name} current={!!props.current && isEmoteAsset(props.current, emote)} onClick={() => pick(emote.name, (lib) => twitchEmoteAsset(lib, emote), EMOTE_SHARE)} onRemove={props.onRemove}>
+                <img crossOrigin={emoteCrossOrigin(emote)} src={emoteUrl(emote)} alt="" loading="lazy" decoding="async" draggable={false} class="size-8 object-contain" />
+              </Tile>
+            )}
+          </For>
         </div>
         <Switch>
           <Match when={klipy()}>{(kind) => <KlipyTiles kind={kind()} search={query()} column={72} onAdd={pickKlipy} />}</Match>
-          <Match when={count() < Math.max(pictures().length, media().length, files().length) && count()} keyed>
+          <Match when={count() < Math.max(pictures().length, emotes().length, media().length, files().length) && count()} keyed>
             {(now) => <NearEnd onReach={() => setCount(now + STEP)} />}
           </Match>
-          <Match when={!pictures().length && !files().length && !media().length}>
+          <Match when={place() === "emotes" && !wanted() && !twitch.emotes().length}>
+            <p class="px-4 py-6 text-center text-xs text-balance text-muted-foreground">{emotesNote()}</p>
+          </Match>
+          <Match when={!pictures().length && !emotes().length && !files().length && !media().length && (place() !== "emotes" || wanted())}>
             <p class="px-4 py-6 text-center text-xs text-balance text-muted-foreground">{wanted() ? t("Nothing matches.") : t("Pictures you upload show here.")}</p>
           </Match>
         </Switch>

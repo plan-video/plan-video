@@ -100,9 +100,28 @@ export async function helix(env, token, path, { method = "GET", body, fetchImpl 
 /** The Twitch user a token belongs to: `{ id, login, name, picture }`. */
 export async function me(env, token, fetchImpl = fetch) {
   const payload = await helix(env, token, "/users", { fetchImpl });
+  const user = userOf(payload);
+  if (!user) throw new TwitchError(502, "Twitch didn't say which channel signed in.");
+  return user;
+}
+
+const userOf = (payload) => {
   const user = payload?.data?.[0];
-  if (typeof user?.id !== "string") throw new TwitchError(502, "Twitch didn't say which channel signed in.");
+  if (typeof user?.id !== "string") return null;
   return { id: user.id, login: String(user.login ?? ""), name: String(user.display_name || user.login || ""), picture: typeof user.profile_image_url === "string" ? user.profile_image_url : null };
+};
+
+/** The channel with that name in its address, or null when Twitch has none. */
+export async function channelByLogin(env, token, login, fetchImpl = fetch) {
+  return userOf(await helix(env, token, `/users?login=${encodeURIComponent(login)}`, { fetchImpl }));
+}
+
+/** The emotes a channel made for its subscribers, followers and cheerers: `{ id, name, moving }`. */
+export async function channelEmotes(env, token, broadcasterId, fetchImpl = fetch) {
+  const payload = await helix(env, token, `/chat/emotes?broadcaster_id=${encodeURIComponent(broadcasterId)}`, { fetchImpl });
+  return (payload?.data ?? [])
+    .filter((emote) => /^\w+$/.test(emote?.id) && typeof emote.name === "string" && emote.name)
+    .map((emote) => ({ id: emote.id, name: emote.name, moving: Array.isArray(emote.format) && emote.format.includes("animated") }));
 }
 
 /** Starts a clip of the last `seconds` of the broadcast. Twitch makes it in the background: `{ id }`. */

@@ -79,7 +79,7 @@ export function KlipyTiles(props: { kind: KlipyKind; search: string; column?: nu
         <For each={Array.from({ length: count() }, (_, i) => i)}>
           {(column) => (
             <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-              <For each={columns()[column]}>{(item) => <KlipyTile item={item} onAdd={() => props.onAdd(item)} />}</For>
+              <For each={columns()[column]}>{(item) => <MovingTile item={{ ...item, crossOrigin: "anonymous" }} onAdd={() => props.onAdd(item)} />}</For>
               <Show when={state() === "loading" && !items().length}>
                 <For each={[1, 1.4, 0.8, 1.2]}>{(_, i) => <div class="rounded-md bg-accent" style={{ "aspect-ratio": String([1, 1.4, 0.8, 1.2][(i() + column) % 4]) }} />}</For>
               </Show>
@@ -106,7 +106,7 @@ export function KlipyTiles(props: { kind: KlipyKind; search: string; column?: nu
 }
 
 /** Still until it's pointed at, so a page of them doesn't keep repainting. */
-function KlipyTile(props: { item: KlipyItem; onAdd(): Promise<void> }) {
+export function MovingTile(props: { item: Pick<KlipyItem, "kind" | "title" | "width" | "height" | "still" | "moving"> & { crossOrigin?: "anonymous" }; onAdd(): Promise<void> }) {
   const [ready, setReady] = createSignal(false);
   const [playing, setPlaying] = createSignal(false);
   const [moving, setMoving] = createSignal(false);
@@ -126,7 +126,6 @@ function KlipyTile(props: { item: KlipyItem; onAdd(): Promise<void> }) {
     }
   };
 
-  // The editor's page only takes other sites' pictures asked for with crossorigin.
   return (
     <button
       type="button"
@@ -143,9 +142,9 @@ function KlipyTile(props: { item: KlipyItem; onAdd(): Promise<void> }) {
       onClick={() => void add()}
     >
       <img
+        crossOrigin={props.item.crossOrigin}
         src={props.item.still}
         alt=""
-        crossOrigin="anonymous"
         decoding="async"
         draggable={false}
         class="absolute inset-0 size-full object-contain transition-opacity duration-200 motion-reduce:transition-none"
@@ -153,7 +152,7 @@ function KlipyTile(props: { item: KlipyItem; onAdd(): Promise<void> }) {
         onLoad={() => setReady(true)}
       />
       <Show when={playing() && props.item.moving}>
-        {(src) => <img src={src()} alt="" crossOrigin="anonymous" draggable={false} class="absolute inset-0 size-full object-contain" classList={{ "p-1": sticker(), "opacity-0": !moving() }} onLoad={() => setMoving(true)} />}
+        {(src) => <img crossOrigin={props.item.crossOrigin} src={src()} alt="" draggable={false} class="absolute inset-0 size-full object-contain" classList={{ "p-1": sticker(), "opacity-0": !moving() }} onLoad={() => setMoving(true)} />}
       </Show>
     </button>
   );

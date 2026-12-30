@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/stream-clips", () => ({ ClipsRefused: class extends Error {}, refusal: async () => new Error("refused"), token: async () => "t" }));
 
-const { watchLiveClips } = await import("./twitch-live");
+const { loadTwitch, twitchChannel, watchLiveClips } = await import("./twitch-live");
 
 /** A response whose body arrives in these pieces, then ends. */
 function streamed(pieces: string[]) {
@@ -60,4 +60,16 @@ describe("watchLiveClips", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     stop();
   });
+});
+
+it("whoever asks for the connected channel while it loads waits for it too", async () => {
+  let answer!: (response: Response) => void;
+  const fetch = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)));
+  vi.stubGlobal("fetch", fetch);
+  void loadTwitch("u1");
+  const seen = loadTwitch("u1").then(() => twitchChannel()?.login);
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  answer(Response.json({ channel: { login: "lirik" } }));
+  expect(await seen).toBe("lirik");
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

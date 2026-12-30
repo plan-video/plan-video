@@ -2,6 +2,7 @@
 // commands in step, list the clips chat made, disconnect. Twitch's tokens never leave this service.
 
 import * as twitch from "./twitch.mjs";
+import { bttvPicture, emotesOf } from "./emotes.mjs";
 import { CHOICES, DEFAULT_REPLY, MOST_REPLY_LETTERS, SETTINGS } from "./store.mjs";
 
 const JSON_MAX = 16 * 1024;
@@ -228,6 +229,21 @@ export async function handleTwitch(req, res, path, { env, store, live, api = twi
         command: row.command ?? "!clip",
       })),
     });
+    return;
+  }
+
+  if (req.method === "GET" && path === "/api/twitch/emotes") {
+    const login = (new URL(req.url, "http://localhost").searchParams.get("channel") ?? "").toLowerCase();
+    if (!/^[a-z0-9_]{2,25}$/.test(login)) throw new Refused(400, "That isn't a Twitch channel's name.");
+    json(res, 200, await emotesOf(env, login, { api, fetchImpl }));
+    return;
+  }
+
+  if (req.method === "GET" && path === "/api/twitch/bttv") {
+    const { searchParams } = new URL(req.url, "http://localhost");
+    const bytes = await bttvPicture(searchParams.get("id") ?? "", searchParams.get("moving") === "true", fetchImpl);
+    res.writeHead(200, { "Content-Type": "image/webp", "Content-Length": bytes.length, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" });
+    res.end(bytes);
     return;
   }
 

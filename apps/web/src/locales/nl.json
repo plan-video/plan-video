@@ -5694,5 +5694,12 @@
   "One from the stream's game, picked for each video": "Een personage uit de game van de stream, gekozen per video",
   "The game's own art, picked for each video": "Beeld van de game zelf, gekozen per video",
   "Game art": "Gamebeeld",
-  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "Korte titel"
+  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "Korte titel",
+  "Twitch emotes": "Twitch-emotes",
+  "Emotes": "Emotes",
+  "With a free account, you can add your channel’s Twitch emotes to your video.": "Met een gratis account kun je de Twitch-emotes van je kanaal aan je video toevoegen.",
+  "Type your channel’s name to see its emotes here.": "Typ de naam van je kanaal om de emotes hier te zien.",
+  "Twitch has no channel with that name.": "Twitch heeft geen kanaal met die naam.",
+  "{name} has no emotes yet.": "{name} heeft nog geen emotes.",
+  "Search emotes": "Emotes zoeken"
 }

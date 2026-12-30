@@ -35,6 +35,7 @@ const { HOOK_CAMERAS } = await import("@/engine/hook-camera");
 const { textStyles } = await import("@/engine/title-styles");
 const { CAPTION_TEMPLATES } = await import("@/lib/caption-templates");
 const { SOCIAL_STICKERS, STICKER_NETWORKS } = await import("@/lib/social-stickers");
+const { emoteNamed } = await import("@/lib/twitch-emotes");
 const { ASSISTANT_TOOLS, captionStyleId, effectOptions, fitted, readState, runAssistantTool } = await import("./assistant-tools");
 
 type Schema = { enum?: string[]; items?: Schema; properties?: Record<string, Schema> };
@@ -54,7 +55,7 @@ beforeEach(() => {
 });
 
 const run = (name: string, input: object) =>
-  runAssistantTool({ world, dir: "test", signal: new AbortController().signal, picturesLeft: 4, pastChats: async () => "", captionScene: async () => false }, name, input);
+  runAssistantTool({ world, dir: "test", signal: new AbortController().signal, picturesLeft: 4, pastChats: async () => "", captionScene: async () => false, emoteChannel: async () => null }, name, input);
 const ids = () => {
   const [scene] = getEntityChildren(world, world.get(Root)!);
   return { scene: `e${scene!.id()}`, clips: getEntityChildren(world, scene!).map((entity) => `e${entity.id()}`) };
@@ -75,6 +76,13 @@ describe("what the model is offered", () => {
     expect([...choices("add_effect", "kind"), "autoZoom"].sort()).toEqual(Object.keys(DEFAULT_EFFECTS).filter((kind) => !RETIRED_EFFECTS.includes(kind as never)).sort());
     expect(choices("set_transitions", "type")).toEqual([...TRANSITION_GROUPS.flatMap((group) => group.options.map((option) => option.name)), "none"]);
   });
+});
+
+it("finds the emote someone names, and doesn't guess between two", () => {
+  const emotes = ["lirikGG", "lirikEGG", "lirikHYPE", "lirikHype"].map((name) => ({ from: "twitch" as const, id: name, name, moving: false }));
+  const named = (typed: string) => emoteNamed(emotes, typed)?.name;
+  expect(["LIRIKgg", "lirikHype", "egg"].map(named)).toEqual(["lirikGG", "lirikHype", "lirikEGG"]);
+  expect(["gg", "hype", "lirik", " "].map(named)).toEqual([undefined, undefined, undefined, undefined]);
 });
 
 describe("changing the video", () => {

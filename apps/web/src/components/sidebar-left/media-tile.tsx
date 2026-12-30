@@ -4,13 +4,12 @@
 
 // One look for everything in Media that can go on the timeline: the project's files, and clips to add to it.
 
-import { Show, type JSX } from "solid-js";
+import { Show, type Component, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import CheckIcon from "lucide-solid/icons/check";
 import PauseIcon from "lucide-solid/icons/pause";
 import PlayIcon from "lucide-solid/icons/play";
 import PlusIcon from "lucide-solid/icons/plus";
-import type FolderIcon from "lucide-solid/icons/folder";
 
 import { Icon } from "@/components/ui/icon";
 import { cx } from "@/lib/cva";
@@ -80,7 +79,7 @@ export function TileAdd(props: { name: string; adding?: boolean; class?: string;
 }
 
 /** In place of the tiles: why there are none, and what to do about it. */
-export function MediaNotice(props: { icon: typeof FolderIcon; title: string; text?: string; alert?: boolean; children?: JSX.Element }) {
+export function MediaNotice(props: { icon: Component<{ class?: string; "stroke-width"?: string | number }>; title: string; text?: string; alert?: boolean; children?: JSX.Element }) {
   return (
     <div class="flex h-full min-h-64 flex-col items-center justify-center gap-5 px-6 pb-8 text-center">
       <span class="grid size-12 place-items-center rounded-xl bg-secondary text-foreground inset-ring-1 inset-ring-white/6" aria-hidden="true">

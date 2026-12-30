@@ -83,6 +83,7 @@ import { GAME_SHELVES, PICTURE_SHELVES, typedName } from "@/lib/picture-library"
 import { SOUND_FX } from "@/lib/sound-fx";
 import { STREAM_LAYOUTS } from "@/lib/stream-layouts";
 import { TIMELINE_EXPORT } from "@/lib/timeline-xml";
+import { twitchAvailable } from "@/lib/twitch-live";
 import { VOICES } from "@/lib/voiceover";
 import { offerCleanExports } from "@/lib/watermark";
 
@@ -207,6 +208,7 @@ const LIBRARY_PLACES: { id: LibraryPlace; name: string; also: string }[] = [
   { id: "templates", name: msg("Templates"), also: "saved look preset reuse my style" },
   { id: "killfeeds", name: msg("Killfeeds"), also: "kill feed games valorant cs2 auto detect kills" },
   { id: "social", name: msg("Social stickers"), also: "twitch youtube kick tiktok instagram twitter discord follow subscribe button handle channel name tag animated" },
+  { id: "emotes", name: msg("Twitch emotes"), also: "twitch emote channel subscriber sub kappa animated stickers 7tv bttv betterttv" },
   ...(klipyOn
     ? [
         { id: "gifs" as const, name: msg("GIFs"), also: "gif klipy giphy tenor reaction moving" },
@@ -609,7 +611,7 @@ export function useSearchEntries(openKeybinds: () => void) {
     ...EDITOR_MODES.flatMap((mode) =>
       TOOL_TABS[mode.id].map((tab) => entry("panel", { id: tab.id, name: tab.label, place: t(mode.label), also: TAB_WORDS[tab.id], run: () => openTab(tab.id) })),
     ),
-    ...LIBRARY_PLACES.map((place) => entry("panel", { ...place, place: t("Library"), run: () => openPlace(place.id) })),
+    ...LIBRARY_PLACES.filter((place) => place.id !== "emotes" || twitchAvailable()).map((place) => entry("panel", { ...place, place: t("Library"), run: () => openPlace(place.id) })),
     entry("panel", { id: "assets", name: msg("Files"), place: t("Media"), also: TAB_WORDS.assets, run: () => { showPanel("inspector"); openTab("assets"); } }),
     entry("panel", { id: "properties", name: msg("Properties"), also: "inspector settings details layer", run: () => { showPanel("inspector"); showDetails("properties"); } }),
     entry("panel", { id: "timeline", name: msg("Timeline"), also: "tracks layers", run: () => { showPanel("timeline"); layout.setTimelineMinimized(false); } }),

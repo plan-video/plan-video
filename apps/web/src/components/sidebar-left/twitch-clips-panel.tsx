@@ -10,10 +10,10 @@ import ClapperboardIcon from "lucide-solid/icons/clapperboard";
 import CloudOffIcon from "lucide-solid/icons/cloud-off";
 import SearchXIcon from "lucide-solid/icons/search-x";
 
-import { CHANNEL_ORDERS, ChannelPicture, viewCount, type ChannelOrder } from "@/components/clips/channels";
+import { CHANNEL_ORDERS, viewCount, type ChannelOrder } from "@/components/clips/channels";
 import { SMALL_MENU } from "@/components/clips/clip-list";
 import { quietTitle } from "@/components/clips/stream-picker";
-import { StreamerInput, StreamerList, createStreamerSuggestions } from "@/components/clips/streamer-suggest";
+import { StreamerField } from "@/components/clips/streamer-field";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
@@ -24,13 +24,13 @@ import { calmTitle } from "@/lib/calm-title";
 import { cx } from "@/lib/cva";
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { intlLocale, msg, t } from "@/lib/i18n";
-import { loadStreamChannels, streamChannels } from "@/lib/stream-channels";
+import { loadStreamChannels } from "@/lib/stream-channels";
 import { fetchStretch } from "@/lib/stream-clips";
-import { TOP_LANGUAGES, fetchCategories, fetchTopClips, twitchLogin, type Streamer, type TopClip, type TopPeriod, type TwitchCategory } from "@/lib/twitch-clips";
+import { TOP_LANGUAGES, fetchCategories, fetchTopClips, type TopClip, type TopPeriod, type TwitchCategory } from "@/lib/twitch-clips";
 
 import { ClipTile, ClipsLoading, type ClipAdder } from "./clip-tile";
 import { ClipViewer, type WatchableClip } from "./clip-viewer";
-import { FIELD, FIELD_INPUT, MEDIA_GRID, MEDIA_GRID_CLASS, MediaNotice } from "./media-tile";
+import { MEDIA_GRID, MEDIA_GRID_CLASS, MediaNotice } from "./media-tile";
 
 const PERIODS: { id: TopPeriod; label: string }[] = [
   { id: "day", label: msg("Last 24 hours") },
@@ -90,7 +90,7 @@ export function TwitchClipsPanel(props: { adder: ClipAdder }) {
     <div class="flex min-h-0 flex-1 flex-col text-foreground">
       {/* One row, or two where the panel is narrow. */}
       <div class="flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 px-2 pb-3">
-        <StreamerField name={top()?.channel?.name} picture={top()?.channel?.picture} />
+        <StreamerField login={streamer()} name={top()?.channel?.name} picture={top()?.channel?.picture} listClass="min-w-60" onPick={setStreamer} />
         <div class="flex max-w-full min-w-0 items-center gap-0.5">
           <CategoryFilter options={streamer() ? streamerCategories() : undefined} />
           <Filter label={t("Time")} options={PERIODS.map((entry) => ({ id: entry.id, label: t(entry.label) }))} value={period()} onChange={setPeriod} />
@@ -156,81 +156,6 @@ function TwitchClip(props: { clip: TopClip; adder: ClipAdder; onWatch(clip: Watc
       onWatch={() => props.onWatch({ title, detail: [clip.channel, viewCount(clip.views), agoOf(clip.createdAt)].filter(Boolean).join(" · "), picture, parts: [[0, clip.seconds]], load, adding, add })}
       onAdd={add}
     />
-  );
-}
-
-/** Whose clips: a name or link typed here, or a streamer listed under it, the person's own channels first. */
-function StreamerField(props: { name: string | undefined; picture: string | null | undefined }) {
-  const [text, setText] = createSignal("");
-  const [wrong, setWrong] = createSignal(false);
-  const [chosen, setChosen] = createSignal<Streamer>();
-  const channels = () => streamChannels().filter((channel) => channel.source === "twitch");
-  const suggest = createStreamerSuggestions({
-    text,
-    source: () => "twitch",
-    saved: channels,
-    onPick: (picked) => {
-      setChosen(picked);
-      setText("");
-      setStreamer(picked.login);
-    },
-  });
-  /** What's known of them before their clips have been read. */
-  const known = () => [chosen(), ...channels()].find((channel) => channel?.login === streamer());
-  const look = (event: SubmitEvent) => {
-    event.preventDefault();
-    if (!text().trim()) return;
-    const login = twitchLogin(text());
-    setWrong(!login);
-    if (!login) return;
-    setText("");
-    setStreamer(login);
-  };
-
-  return (
-    <Show
-      when={streamer()}
-      fallback={
-        <form
-          class="relative min-w-0 flex-[1_1_10rem]"
-          onSubmit={look}
-        >
-          <div class={FIELD}>
-            <Icon name="search" class="shrink-0 text-muted-foreground" />
-            <StreamerInput
-              suggest={suggest}
-              label={t("Streamer’s name or link")}
-              placeholder={t("Streamer’s name or link")}
-              invalid={wrong()}
-              value={text()}
-              class={FIELD_INPUT}
-              onText={(typed) => {
-                setText(typed);
-                setWrong(false);
-              }}
-              onKey={(event) => {
-                event.stopPropagation();
-                if (event.key === "Escape") setText("");
-              }}
-            />
-          </div>
-          <StreamerList suggest={suggest} class="min-w-60" />
-          <Show when={wrong()}>
-            <p class="px-1 pt-1 text-xxs text-destructive" role="alert">{t("Enter a Twitch streamer’s name, or paste a link to their channel.")}</p>
-          </Show>
-        </form>
-      }
-    >
-      {(login) => (
-        <div class="flex h-7 min-w-0 flex-[1_1_10rem] items-center gap-2 rounded-md bg-input pr-1 pl-2">
-          <ChannelPicture channel={{ picture: props.picture ?? known()?.picture ?? null, source: "twitch" }} />
-          <span class="min-w-0 flex-1 truncate text-xs font-450">{props.name ?? known()?.name ?? login()}</span>
-          <button type="button" aria-label={t("Clear")} title={t("Clear")} class="grid size-6 shrink-0 place-items-center rounded text-muted-foreground outline-none hover:text-foreground focus-ring" onClick={() => setStreamer(null)}>
-            <Icon name="close-remove-small" />
-          </button>
-        </div>
-      )}
-    </Show>
   );
 }
 

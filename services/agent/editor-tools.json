@@ -1155,6 +1155,30 @@
     }
   },
   {
+    "name": "add_twitch_emote",
+    "description": "Add an emote from a Twitch channel's chat to the video: the channel's own, or one it has on 7TV or BTTV. A moving one plays for about five seconds, a still one stays until the video ends. It goes in the middle; move or resize it with update_elements. When no emote has the name you pass, the answer lists close ones, or some of those there are.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "emote": {
+          "type": "string",
+          "description": "The emote's name, with or without the channel's prefix."
+        },
+        "channel": {
+          "type": "string",
+          "description": "The Twitch channel the emote is from. The person's own when left out."
+        },
+        "start": {
+          "type": "number",
+          "description": "When it comes in, in seconds of the video. The playhead when left out."
+        }
+      },
+      "required": [
+        "emote"
+      ]
+    }
+  },
+  {
     "name": "show",
     "description": "Point the person at something: move the playhead, select elements, or play.",
     "input_schema": {

@@ -95,7 +95,7 @@ beforeEach(() => {
     const reply = replies.shift()!;
     return typeof reply === "function" ? reply() : new Response(`${JSON.stringify({ type: "done", ...reply })}\n`);
   });
-  close = openEditorChat({ world: {} as World, dir: "p", projectId: "p", projectName: () => "My <b>video</b>", captionScene: async () => true });
+  close = openEditorChat({ world: {} as World, dir: "p", projectId: "p", projectName: () => "My <b>video</b>", captionScene: async () => true, emoteChannel: async () => null });
 });
 
 afterEach(() => {
@@ -172,7 +172,7 @@ describe("the editor's chat", () => {
     const turn = sendToEditorChat("Cut it");
     await asked;
     close();
-    const other = openEditorChat({ world: {} as World, dir: "q", projectId: "q", projectName: () => "Other", captionScene: async () => true });
+    const other = openEditorChat({ world: {} as World, dir: "q", projectId: "q", projectName: () => "Other", captionScene: async () => true, emoteChannel: async () => null });
     land(new Response(`${JSON.stringify({ type: "done", ...calls("delete_elements") })}\n`));
     await turn;
     expect(editor.ran).toEqual([]);
@@ -191,7 +191,7 @@ describe("the editor's chat", () => {
   });
 });
 
-const openProject = (id: string, name = id) => openEditorChat({ world: {} as World, dir: id, projectId: id, projectName: () => name, captionScene: async () => true });
+const openProject = (id: string, name = id) => openEditorChat({ world: {} as World, dir: id, projectId: id, projectName: () => name, captionScene: async () => true, emoteChannel: async () => null });
 const firstContext = (messages: Sent) => messages[0]!.content[0]!.text!;
 
 describe("chats kept", () => {

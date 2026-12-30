@@ -241,3 +241,82 @@ test("where no bot runs (a dev server), the channel names the bot from its saved
   assert.equal(res.body.channel.moderator, false);
   assert.equal(res.body.channel.listening, false);
 });
+
+/** What Twitch, 7TV and BTTV answer, by the start of the address, or a refusal. */
+const network = (answers) => async (url, init) => {
+  const found = Object.entries(answers).find(([start]) => String(url).startsWith(start));
+  return found ? found[1](new URL(url), init) : supabase(url, init);
+};
+const HELIX = "https://api.twitch.tv/helix/";
+const app = { "https://id.twitch.tv/oauth2/token": () => Response.json({ access_token: "app-2", expires_in: 5000 }) };
+const none = { "https://7tv.io/": () => new Response("{}", { status: 404 }), "https://api.betterttv.net/": () => new Response("{}", { status: 404 }) };
+const get = async (path, query, fetchImpl) => {
+  const { req, res } = request(`${path}?${new URLSearchParams(query)}`, null, { user: "emotes" });
+  res.end = (body) => (res.body = body);
+  await handleTwitch(req, res, path, { env, store: {}, live: null, fetchImpl });
+  return res.body;
+};
+const emotes = async (channel, fetchImpl) => JSON.parse(await get("/api/twitch/emotes", { channel }, fetchImpl));
+
+test("anyone signed in reads a channel's emotes, with a new app token when Twitch ends the old one", async () => {
+  let tokens = 0;
+  let asked = 0;
+  const fetchImpl = network({
+    ...none,
+    "https://id.twitch.tv/": () => Response.json({ access_token: `app-${++tokens}`, expires_in: 5000 }),
+    [HELIX]: ({ pathname, searchParams }, init) => {
+      asked++;
+      if (init.headers.Authorization === "Bearer app-1") return Response.json({ message: "Invalid OAuth token" }, { status: 401 });
+      if (pathname === "/helix/users") return Response.json({ data: searchParams.get("login") === "lirik" ? [{ id: "b1", login: "lirik", display_name: "LIRIK", profile_image_url: "https://pic" }] : [] });
+      return Response.json({ data: [{ id: "emotesv2_a", name: "lirikGG", format: ["static"] }, { id: "emotesv2_b", name: "lirikDance", format: ["static", "animated"] }, { id: "../x", name: "bad", format: ["static"] }] });
+    },
+  });
+  const lirik = { channel: { login: "lirik", name: "LIRIK", picture: "https://pic" }, emotes: [{ from: "twitch", id: "emotesv2_a", name: "lirikGG", moving: false }, { from: "twitch", id: "emotesv2_b", name: "lirikDance", moving: true }], away: [] };
+  assert.deepEqual(await emotes("LIRIK", fetchImpl), lirik);
+  assert.equal(tokens, 2);
+  const before = asked;
+  assert.deepEqual(await emotes("lirik", fetchImpl), lirik);
+  assert.equal(asked, before, "the second time comes from what's kept");
+  assert.deepEqual(await emotes("nobody_here", fetchImpl), { channel: null, emotes: [], away: [] });
+  await assert.rejects(emotes("a&id=1", fetchImpl), { status: 400 });
+});
+
+test("7TV and BTTV emotes come after Twitch's, and one that's down is named and asked again", async () => {
+  let up = false;
+  const fetchImpl = network({
+    ...app,
+    [`${HELIX}users`]: () => Response.json({ data: [{ id: "77", login: "both", display_name: "Both" }] }),
+    [`${HELIX}chat/emotes`]: () => Response.json({ data: [{ id: "1", name: "bothHi", format: ["static"] }] }),
+    "https://7tv.io/v4/gql": (_url, init) => {
+      if (!up) return Response.json({ data: null, errors: [{ message: "internal" }] });
+      assert.equal(JSON.parse(init.body).variables.id, "77");
+      const clap = { id: "01FNEXWQJG000FZADBM40VPG4E", flags: { animated: true } };
+      const items = [{ alias: "peepoClap", emote: clap }, { alias: "bad", emote: { id: "no/pe" } }, { alias: "clapAgain", emote: clap }];
+      return Response.json({ data: { users: { userByConnection: { style: { activeEmoteSet: { emotes: { items } } } } } } });
+    },
+    "https://api.betterttv.net/3/cached/users/twitch/77": () => Response.json({ channelEmotes: [{ id: "5ff827395ef7d10c7912c106", code: "Pog", animated: false }], sharedEmotes: [{ id: "588763bbafc2ff756c3f4c26", code: "Hype", animated: true }] }),
+  });
+  const down = await emotes("both", fetchImpl);
+  assert.deepEqual(down.emotes.map((emote) => emote.name), ["bothHi", "Pog", "Hype"]);
+  assert.deepEqual(down.away, ["7tv"]);
+  up = true;
+  const whole = await emotes("both", fetchImpl);
+  assert.deepEqual(whole.away, []);
+  assert.deepEqual(whole.emotes.slice(1), [
+    { from: "7tv", id: "01FNEXWQJG000FZADBM40VPG4E", name: "peepoClap", moving: true },
+    { from: "bttv", id: "5ff827395ef7d10c7912c106", name: "Pog", moving: false },
+    { from: "bttv", id: "588763bbafc2ff756c3f4c26", name: "Hype", moving: true },
+  ]);
+});
+
+test("a BTTV picture is passed on only when it is one, by an emote's own id", async () => {
+  const webp = Buffer.from("RIFF0000WEBPVP8 ");
+  const still = network({ "https://cdn.betterttv.net/": ({ pathname }) => (pathname.includes("/static/") ? new Response("", { status: 404 }) : new Response(webp)) });
+  assert.deepEqual(await get("/api/twitch/bttv", { id: "5ff827395ef7d10c7912c106" }, still), webp);
+  await assert.rejects(get("/api/twitch/bttv", { id: "../../etc" }, still), { status: 400 });
+  const page = network({ "https://cdn.betterttv.net/": () => new Response("<html>") });
+  // Not a 404: the browser takes one to mean this server has no Twitch at all.
+  await assert.rejects(get("/api/twitch/bttv", { id: "5ff827395ef7d10c7912c106", moving: "true" }, page), { status: 502 });
+  const cut = network({ "https://cdn.betterttv.net/": () => new Response(new ReadableStream({ pull: (stream) => stream.error(new Error("cut off")) })) });
+  await assert.rejects(get("/api/twitch/bttv", { id: "5ff827395ef7d10c7912c106", moving: "true" }, cut), { status: 502 });
+});

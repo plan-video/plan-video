@@ -14,6 +14,7 @@ import { useProject } from "@/context/project";
 import { cx } from "@/lib/cva";
 import { editorChat, editorChatOpen, loadEditorChats, openEditorChat, setEditorChatOpen } from "@/lib/editor-chat";
 import { t } from "@/lib/i18n";
+import { emoteChannel, loadEmoteChannel } from "@/lib/twitch-emotes";
 
 /** Once for the open project, wherever its button is drawn. */
 export function useEditorChat() {
@@ -30,6 +31,10 @@ export function useEditorChat() {
       projectId: project.id(),
       projectName: project.name,
       captionScene,
+      emoteChannel: async () => {
+        await loadEmoteChannel(auth.user()?.id);
+        return emoteChannel();
+      },
     }),
   );
   createEffect(() => void loadEditorChats(auth.user()?.id));

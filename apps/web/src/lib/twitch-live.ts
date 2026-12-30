@@ -21,6 +21,10 @@ export const MOST_REPLY_LETTERS = 200;
 export type TwitchChannel = { login: string; name: string; picture: string | null; commands: string[]; settings: TwitchBotSettings; listening: boolean; bot: string; moderator: boolean };
 /** A clip chat made, as Stream Clipper opens it; `chatter` typed `command`. */
 export type LiveClip = ChannelClip & { chatter: string; command: string };
+export type EmoteSource = "twitch" | "7tv" | "bttv";
+export type TwitchEmote = { from: EmoteSource; id: string; name: string; moving: boolean };
+/** `channel` is null when Twitch has none with that name; `away`, who didn't answer. */
+export type ChannelEmotes = { channel: { login: string; name: string; picture: string | null } | null; emotes: TwitchEmote[]; away: EmoteSource[] };
 
 const STATE_KEY = "plan.video.twitch-state";
 const RETURN_KEY = "plan.video.twitch-return";
@@ -29,7 +33,9 @@ const FROM_KEY = "plan.video.twitch-from";
 /** The server has no Twitch app set up, so there's nothing to offer. */
 export class TwitchUnavailable extends Error {}
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+const call = async <T>(path: string, body?: unknown) => (await (await ask(path, body)).json()) as T;
+
+async function ask(path: string, body?: unknown): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`/api/twitch/${path}`, {
@@ -42,13 +48,17 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   }
   if (response.status === 503 || response.status === 404) throw new TwitchUnavailable();
   if (!response.ok) throw await refusal(response);
-  return (await response.json()) as T;
+  return response;
 }
 
 const redirectUri = () => `${window.location.origin}/twitch/callback`;
 
 export const fetchTwitchChannel = async () => (await call<{ channel: TwitchChannel | null }>("channel")).channel;
 export const fetchLiveClips = async () => (await call<{ clips: LiveClip[] }>("clips")).clips;
+/** Any channel's emotes, its own on Twitch first; it doesn't have to be connected. */
+export const fetchChannelEmotes = (login: string) => call<ChannelEmotes>(`emotes?${new URLSearchParams({ channel: login })}`);
+/** A BTTV emote's picture, which only the server can read. */
+export const fetchBttvPicture = async (id: string, moving: boolean) => (await ask(`bttv?${new URLSearchParams({ id, moving: String(moving) })}`)).blob();
 /** Saves any of the commands and settings; the channel as saved. */
 export const saveTwitchSettings = async (changes: Partial<TwitchBotSettings> & { commands?: string[] }) => (await call<{ channel: TwitchChannel }>("settings", changes)).channel;
 export const disconnectTwitch = () => call<{ revoked: boolean }>("disconnect", {});
@@ -84,6 +94,7 @@ export async function finishTwitchLogin(commands: string[]): Promise<TwitchChann
 const [channel, setChannel] = createSignal<TwitchChannel | null | undefined>(undefined);
 const [available, setAvailable] = createSignal(true);
 let loadedFor: string | undefined;
+let loading: Promise<void> | undefined;
 
 /** The connected channel: undefined while it isn't known yet, null when there's none. */
 export const twitchChannel = channel;
@@ -91,8 +102,14 @@ export const twitchChannel = channel;
 export const twitchAvailable = available;
 export const setTwitchChannel = (value: TwitchChannel | null) => setChannel(value);
 
-export async function loadTwitch(userId: string | undefined) {
-  if (!userId || loadedFor === userId) return;
+/** Whoever asks while it loads waits for the same answer. */
+export function loadTwitch(userId: string | undefined): Promise<void> {
+  if (!userId) return Promise.resolve();
+  if (!loading || loadedFor !== userId) loading = readTwitch(userId);
+  return loading;
+}
+
+async function readTwitch(userId: string) {
   loadedFor = userId;
   setChannel(undefined);
   try {

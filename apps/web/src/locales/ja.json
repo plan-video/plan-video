@@ -5694,5 +5694,12 @@
   "One from the stream's game, picked for each video": "配信のゲームから、動画ごとに1人を選びます",
   "The game's own art, picked for each video": "ゲーム公式のアートを、動画ごとに選びます",
   "Game art": "ゲームのアート",
-  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "短いタイトル"
+  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "短いタイトル",
+  "Twitch emotes": "Twitch エモート",
+  "Emotes": "エモート",
+  "With a free account, you can add your channel’s Twitch emotes to your video.": "無料アカウントがあれば、自分のチャンネルの Twitch エモートを動画に追加できます。",
+  "Type your channel’s name to see its emotes here.": "チャンネル名を入力すると、エモートがここに表示されます。",
+  "Twitch has no channel with that name.": "その名前のチャンネルは Twitch にありません。",
+  "{name} has no emotes yet.": "{name} にはまだエモートがありません。",
+  "Search emotes": "エモートを検索"
 }

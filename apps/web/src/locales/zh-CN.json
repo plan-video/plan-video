@@ -5694,5 +5694,12 @@
   "One from the stream's game, picked for each video": "从直播的游戏中为每个视频挑选一个",
   "The game's own art, picked for each video": "游戏本身的画作，为每个视频挑选",
   "Game art": "游戏画作",
-  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "短标题"
+  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "短标题",
+  "Twitch emotes": "Twitch 表情",
+  "Emotes": "表情",
+  "With a free account, you can add your channel’s Twitch emotes to your video.": "注册免费账号后，你可以把自己频道的 Twitch 表情添加到视频中。",
+  "Type your channel’s name to see its emotes here.": "输入你的频道名称，即可在这里查看它的表情。",
+  "Twitch has no channel with that name.": "Twitch 上没有这个名称的频道。",
+  "{name} has no emotes yet.": "{name} 还没有表情。",
+  "Search emotes": "搜索表情"
 }
