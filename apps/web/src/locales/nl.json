@@ -5706,5 +5706,12 @@
   "{name} has no emotes yet.": "{name} heeft nog geen emotes.",
   "Search emotes": "Emotes zoeken",
   "{percent}% off your first month": "{percent}% korting op je eerste maand",
-  "comes off at checkout, until {date}.": "gaat er bij het afrekenen af, tot {date}."
+  "comes off at checkout, until {date}.": "gaat er bij het afrekenen af, tot {date}.",
+  "Use": "Gebruiken",
+  "Show all": "Alles tonen",
+  "No clips at {score} or over yet.": "Nog geen clips van {score} of hoger.",
+  "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {Nog # onder {score} tonen} other {Nog # onder {score} tonen}}",
+  "50+": "50+",
+  "65+": "65+",
+  "80+": "80+"
 }

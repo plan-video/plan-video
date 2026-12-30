@@ -5706,5 +5706,12 @@
   "{name} has no emotes yet.": "{name} kanalının henüz emote'u yok.",
   "Search emotes": "Emote ara",
   "{percent}% off your first month": "İlk ayında %{percent} indirim",
-  "comes off at checkout, until {date}.": "ödeme sırasında düşülür, {date} tarihine kadar."
+  "comes off at checkout, until {date}.": "ödeme sırasında düşülür, {date} tarihine kadar.",
+  "Use": "Kullan",
+  "Show all": "Tümünü göster",
+  "No clips at {score} or over yet.": "Henüz {score} veya üstü klip yok.",
+  "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {{score} altındaki # klibi daha göster} other {{score} altındaki # klibi daha göster}}",
+  "50+": "50+",
+  "65+": "65+",
+  "80+": "80+"
 }

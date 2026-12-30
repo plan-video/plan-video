@@ -13,7 +13,7 @@ import { allPosts, eventsInDays } from "@/components/calendar/store";
 import { PostLogos } from "@/components/calendar/post-logos";
 import { PLATFORMS, formatDayParts, localDateKey, shiftDay } from "@/components/calendar/utils";
 import type { CalendarEvent, StoredEvent } from "@/components/calendar/types";
-import { ClipPicker } from "@/components/clips/clip-picker";
+import { ClipPicker, goodEnough } from "@/components/clips/clip-picker";
 import { StoryboardThumb } from "@/components/clips/storyboard-thumb";
 import { SourceMark } from "@/components/clips/source-mark";
 import { linkSource } from "@/components/clips/sources";
@@ -27,7 +27,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { awaitingApproval } from "@/lib/approval-state";
 import { isChat, videoOf } from "@/lib/clip-chat";
-import { isUntouched, loadStreams, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
+import { inMore, isUntouched, loadStreams, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { isUploads, needsVideo } from "@/lib/clip-uploads";
 import { cx } from "@/lib/cva";
 import { intlLocale, rich, t } from "@/lib/i18n";
@@ -240,7 +240,7 @@ export function DashboardHomeView(props: Props) {
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, 3);
 
-  const canPost = (stream: ClipStream, clip: ClipEdit) => !clip.scheduled && !clip.downloaded && !clip.hidden && !needsVideo(videoOf(stream, clip), clip);
+  const canPost = (stream: ClipStream, clip: ClipEdit) => !clip.scheduled && !clip.downloaded && !clip.hidden && !inMore(clip) && !needsVideo(videoOf(stream, clip), clip);
   const readyStreams = createMemo(() =>
     (streams() ?? [])
       .filter((stream) => !isChat(stream.video.id))
@@ -248,7 +248,15 @@ export function DashboardHomeView(props: Props) {
       .filter((stream) => stream.clips.length)
       .sort((a, b) => b.updatedAt - a.updatedAt),
   );
-  const ready = () => readyStreams().flatMap((stream) => stream.clips.map((clip) => ({ stream, clip })));
+  const ready = () =>
+    readyStreams()
+      .flatMap((stream) => stream.clips.map((clip) => ({ stream, clip })))
+      .sort((a, b) => (b.clip.score ?? -1) - (a.clip.score ?? -1));
+  /** The ones the picker shows; all of them when none is good enough, so the way to the rest isn't lost. */
+  const good = () => {
+    const passing = ready().filter(({ clip }) => goodEnough(clip));
+    return passing.length ? passing : ready();
+  };
   const [picking, setPicking] = createSignal(false);
 
   const inAWeek = () => shiftDay(today(), 6);
@@ -280,7 +288,7 @@ export function DashboardHomeView(props: Props) {
     return (
       <NextLine onClick={() => setPicking(true)}>
         <span class="flex shrink-0">
-          <For each={ready().slice(0, 3)}>
+          <For each={good().slice(0, 3)}>
             {({ stream, clip }, index) => (
               <span class={cx("size-[22px] overflow-hidden rounded-md shadow-[0_0_0_2px_var(--plane-canvas)]", index() && "-ml-[7px]")}>
                 <StoryboardThumb board={videoOf(stream, clip).storyboard} seconds={(clip.start + clip.end) / 2} still={clip.thumb ?? streamPicture(stream.video.poster, 320) ?? undefined} class="-ml-[9px] h-[22px] w-auto rounded-none" />
@@ -288,7 +296,7 @@ export function DashboardHomeView(props: Props) {
             )}
           </For>
         </span>
-        <span class="min-w-0">{rich("{count, plural, one {<b># clip</b> is ready to post} other {<b># clips</b> are ready to post}}", { count: ready().length, b: (text) => <span class="font-medium text-(--plane-text-primary)">{text}</span> })}</span>
+        <span class="min-w-0">{rich("{count, plural, one {<b># clip</b> is ready to post} other {<b># clips</b> are ready to post}}", { count: good().length, b: (text) => <span class="font-medium text-(--plane-text-primary)">{text}</span> })}</span>
       </NextLine>
     );
   };
@@ -396,6 +404,7 @@ export function DashboardHomeView(props: Props) {
       <ClipPicker
         open={picking()}
         title={t("Pick a clip to post")}
+        action={t("Edit")}
         streams={readyStreams()}
         onClose={() => setPicking(false)}
         onPick={(clip, stream) => {

@@ -5706,5 +5706,12 @@
   "{name} has no emotes yet.": "{name} aún no tiene emotes.",
   "Search emotes": "Buscar emotes",
   "{percent}% off your first month": "{percent} % de descuento en tu primer mes",
-  "comes off at checkout, until {date}.": "se descuenta al pagar, hasta el {date}."
+  "comes off at checkout, until {date}.": "se descuenta al pagar, hasta el {date}.",
+  "Use": "Usar",
+  "Show all": "Mostrar todos",
+  "No clips at {score} or over yet.": "Aún no hay clips de {score} o más.",
+  "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {Mostrar # más por debajo de {score}} other {Mostrar # más por debajo de {score}}}",
+  "50+": "50+",
+  "65+": "65+",
+  "80+": "80+"
 }

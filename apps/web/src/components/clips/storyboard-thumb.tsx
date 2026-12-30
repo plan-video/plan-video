@@ -2,8 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+
 import { cx } from "@/lib/cva";
-import type { Storyboard } from "@/lib/stream-clips";
+import { streamStill, type Storyboard } from "@/lib/stream-clips";
 
 /** The storyboard frame nearest `seconds`, drawn from its sheet, or `still` when there's no storyboard; else a dark box. */
 export function StoryboardThumb(props: { board: Storyboard | null | undefined; seconds: number; still?: string; class?: string }) {
@@ -24,4 +26,36 @@ export function StoryboardThumb(props: { board: Storyboard | null | undefined; s
     };
   };
   return <span class={cx("block aspect-video shrink-0 overflow-hidden rounded-md bg-(--plane-layer-2) bg-no-repeat", props.class)} style={style()} aria-hidden="true" />;
+}
+
+/** The stream's own picture at `seconds`, over the small one from its storyboard once it's there; fetched as the card comes into view. */
+export function Still(props: { vod: string; seconds: number }) {
+  let place!: HTMLSpanElement;
+  const [seen, setSeen] = createSignal(false);
+  const [url, setUrl] = createSignal<string>();
+  onMount(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      setSeen(true);
+      observer.disconnect();
+    });
+    observer.observe(place);
+    onCleanup(() => observer.disconnect());
+  });
+  createEffect(
+    on([seen, () => props.vod, () => props.seconds], ([seen, vod, seconds]) => {
+      if (!seen) return;
+      let gone = false;
+      onCleanup(() => (gone = true));
+      streamStill(vod, seconds).then(
+        (still) => !gone && setUrl(still),
+        () => {},
+      );
+    }),
+  );
+  return (
+    <span ref={place} class="absolute inset-0">
+      <Show when={url()}>{(src) => <img src={src()} alt="" class="size-full object-cover animate-in fade-in-0 motion-reduce:animate-none" />}</Show>
+    </span>
+  );
 }

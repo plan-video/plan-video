@@ -2,67 +2,23 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Show, createEffect, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { Show, onCleanup, type JSX } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
-import { CARD_COLORS } from "@/lib/card-colors";
 import { clock } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
-import { streamStill } from "@/lib/stream-clips";
 
-import { StoryboardThumb } from "./clip-list";
+import { ScoreBadge, scoreColor } from "./score-badge";
+import { Still, StoryboardThumb } from "./storyboard-thumb";
 
 import type { Storyboard } from "@/lib/stream-clips";
 
+export { ScoreBadge, Still, scoreColor };
+
 /** The mouse rests on a card this long before it plays, so crossing the list plays nothing. */
 const HOVER_MS = 200;
-
-const LIME = "#dcee8c";
-/** Better scores get a better colour, from peach up to green. */
-export const scoreColor = (score: number) => (score >= 80 ? CARD_COLORS.green : score >= 65 ? LIME : score >= 50 ? CARD_COLORS.yellow : CARD_COLORS.peach);
-
-/** A clip's Virality, in the corner of its picture. */
-export function ScoreBadge(props: { score: number; class?: string }) {
-  return (
-    <span class={cx("pointer-events-none absolute grid h-6 min-w-7 place-items-center rounded-md px-1.5 text-xs font-bold text-black/85 tabular-nums", props.class)} style={{ "background-color": scoreColor(props.score) }} role="img" aria-label={t("Virality {score}", { score: props.score })}>
-      {props.score}
-    </span>
-  );
-}
-
-/** The stream's own picture at `seconds`, over the small one from its storyboard once it's there; fetched as the card comes into view. */
-export function Still(props: { vod: string; seconds: number }) {
-  let place!: HTMLSpanElement;
-  const [seen, setSeen] = createSignal(false);
-  const [url, setUrl] = createSignal<string>();
-  onMount(() => {
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry?.isIntersecting) return;
-      setSeen(true);
-      observer.disconnect();
-    });
-    observer.observe(place);
-    onCleanup(() => observer.disconnect());
-  });
-  createEffect(
-    on([seen, () => props.vod, () => props.seconds], ([seen, vod, seconds]) => {
-      if (!seen) return;
-      let gone = false;
-      onCleanup(() => (gone = true));
-      streamStill(vod, seconds).then(
-        (still) => !gone && setUrl(still),
-        () => {},
-      );
-    }),
-  );
-  return (
-    <span ref={place} class="absolute inset-0">
-      <Show when={url()}>{(src) => <img src={src()} alt="" class="size-full object-cover animate-in fade-in-0 motion-reduce:animate-none" />}</Show>
-    </span>
-  );
-}
 
 /** A clip of a stream as a picture: pointing at it plays it in the stream, pressing it selects it there too, and shows why it was chosen and what to do with it, until it's pressed again. */
 export function ClipCard(props: {

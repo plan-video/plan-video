@@ -5706,5 +5706,12 @@
   "{name} has no emotes yet.": "{name} にはまだエモートがありません。",
   "Search emotes": "エモートを検索",
   "{percent}% off your first month": "最初の1か月が{percent}%オフ",
-  "comes off at checkout, until {date}.": "お支払い時に自動で割引されます（{date}まで）。"
+  "comes off at checkout, until {date}.": "お支払い時に自動で割引されます（{date}まで）。",
+  "Use": "使う",
+  "Show all": "すべて表示",
+  "No clips at {score} or over yet.": "{score}以上のクリップはまだありません。",
+  "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {{score}未満の#本も表示} other {{score}未満の#本も表示}}",
+  "50+": "50+",
+  "65+": "65+",
+  "80+": "80+"
 }

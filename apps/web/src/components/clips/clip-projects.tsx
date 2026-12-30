@@ -128,6 +128,7 @@ export function EmptyProject(props: { streams: ClipStream[]; busy: boolean; onFi
         <ClipPicker
           open={picking()}
           title={t("Pick a clip")}
+          action={t("Use")}
           streams={found()}
           onClose={() => setPicking(false)}
           onPick={(clip, stream) => {

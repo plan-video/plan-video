@@ -5706,5 +5706,12 @@
   "{name} has no emotes yet.": "{name} 还没有表情。",
   "Search emotes": "搜索表情",
   "{percent}% off your first month": "首月 {percent}% 折扣",
-  "comes off at checkout, until {date}.": "结账时自动扣除，有效期至 {date}。"
+  "comes off at checkout, until {date}.": "结账时自动扣除，有效期至 {date}。",
+  "Use": "使用",
+  "Show all": "显示全部",
+  "No clips at {score} or over yet.": "还没有 {score} 分及以上的片段。",
+  "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {再显示 # 个低于 {score} 的片段} other {再显示 # 个低于 {score} 的片段}}",
+  "50+": "50+",
+  "65+": "65+",
+  "80+": "80+"
 }
