@@ -475,6 +475,12 @@ export function EditorTour() {
 
   return (
     <>
+      {/* The welcome waits for the project, but the editor isn't seen before it. */}
+      <Show when={!seen() && tour() === null}>
+        <Portal>
+          <div class="fixed inset-0 z-[101] bg-canvas" aria-hidden="true" />
+        </Portal>
+      </Show>
       <Show when={litStep()}>
         <Portal>
           <div class="fixed inset-0 z-[100] pointer-events-none">
