@@ -21,6 +21,8 @@ import { KillMark } from "./kill-mark";
 import type { ChatPace, ScanRange, StreamVideo } from "@/lib/stream-clips";
 import type { StreamSound } from "@/lib/stream-track";
 
+/** A timeline's zoom, for buttons in the toolbar above it. */
+export type TimelineZoom = { zoom(step: -1 | 1): void; widest(): boolean; closest(): boolean };
 /** `trims`: its ends can be dragged while it's the one being watched. `kills`: when each came in, in the stream. */
 export type TimelineClip = { id: string; title: string; start: number; end: number; active: boolean; trims: boolean; kills: number[]; score: number | null };
 type Edge = "start" | "end";
@@ -111,6 +113,7 @@ export function StreamTimeline(props: {
   /** An end of a clip is being dragged, and is at `at` now. */
   onTrimming(at: number): void;
   onTrim(id: string, start: number, end: number): void;
+  zoomer?(zoom: TimelineZoom): void;
   class?: string;
 }) {
   const total = () => Math.max(1, props.video.seconds);
@@ -338,6 +341,7 @@ export function StreamTimeline(props: {
     if (event.timeStamp - last.at < DOUBLE_CLICK_MS * 2) props.onOpen(last.id);
   };
   const zoom = (step: -1 | 1, at = playheadShown() ? props.position : view().from + view().span / 2) => setView((now) => zoomed(now, step, at, total()));
+  props.zoomer?.({ zoom: (step) => zoom(step), widest: () => view().span >= total(), closest: () => view().span <= 60 });
 
   let wheeled = 0;
   const onWheel = (event: WheelEvent) => {
@@ -388,7 +392,6 @@ export function StreamTimeline(props: {
       </span>
     </span>
   );
-  const zoomButton = "grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-40";
 
   return (
     <div class={cx("flex min-h-0 flex-col gap-2", props.class)}>
@@ -433,14 +436,6 @@ export function StreamTimeline(props: {
               </Show>
             </span>
           </Show>
-        </div>
-        <div class="flex shrink-0 items-center" role="group" aria-label={t("Zoom")}>
-          <button type="button" class={zoomButton} aria-label={t("Zoom out")} title={t("Zoom out")} disabled={view().span >= total()} onClick={() => zoom(1)}>
-            <Minus class="size-3.5" aria-hidden="true" />
-          </button>
-          <button type="button" class={zoomButton} aria-label={t("Zoom in")} title={t("Zoom in")} disabled={view().span <= 60} onClick={() => zoom(-1)}>
-            <Plus class="size-3.5" aria-hidden="true" />
-          </button>
         </div>
       </div>
 
@@ -663,5 +658,24 @@ export function StreamTimeline(props: {
         </Show>
       </div>
     </div>
+  );
+}
+
+/** A timeline's – and +, kept in the toolbar above it so the strip runs the panel's whole width. */
+export function ZoomButtons(props: { zoom: TimelineZoom | undefined }) {
+  const button = "grid h-full w-6 place-items-center rounded-sm text-(--plane-text-secondary) outline-none hover:text-(--plane-text-primary) focus-ring disabled:pointer-events-none disabled:opacity-40";
+  return (
+    <Show when={props.zoom}>
+      {(zoom) => (
+        <div role="group" aria-label={t("Zoom")} class="flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-(--plane-layer-1) p-[3px]">
+          <button type="button" class={button} aria-label={t("Zoom out")} title={t("Zoom out")} disabled={zoom().widest()} onClick={() => zoom().zoom(1)}>
+            <Minus class="size-3.5" aria-hidden="true" />
+          </button>
+          <button type="button" class={button} aria-label={t("Zoom in")} title={t("Zoom in")} disabled={zoom().closest()} onClick={() => zoom().zoom(-1)}>
+            <Plus class="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </Show>
   );
 }

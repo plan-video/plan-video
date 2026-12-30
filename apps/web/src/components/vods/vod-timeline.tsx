@@ -6,10 +6,9 @@
 // video's ends are dragged. The same view, zoom and glide as Clip Studio's stream-timeline.tsx.
 
 import { For, Index, Show, batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
-import Minus from "lucide-solid/icons/minus";
-import Plus from "lucide-solid/icons/plus";
 
 import { StoryboardThumb } from "@/components/clips/clip-list";
+import type { TimelineZoom } from "@/components/clips/stream-timeline";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import type { Storyboard } from "@/lib/stream-clips";
@@ -77,6 +76,7 @@ export function VodTimeline(props: {
   /** An end is being dragged and is at `at`, or was let go of. */
   onPeek(at: number | null): void;
   onTrim(id: string, start: number, end: number): void;
+  zoomer?(zoom: TimelineZoom): void;
   class?: string;
 }) {
   const total = () => Math.max(1, props.seconds);
@@ -224,6 +224,7 @@ export function VodTimeline(props: {
     follow(event, event.currentTarget as HTMLElement, go, () => {});
   };
   const zoom = (step: -1 | 1, at = playheadShown() ? props.position : view().from + view().span / 2) => setView((now) => zoomed(now, step, at, total(), VOD_SPANS));
+  props.zoomer?.({ zoom: (step) => zoom(step), widest: () => view().span >= total(), closest: () => view().span <= VOD_SPANS[0] });
 
   let wheeled = 0;
   const onWheel = (event: WheelEvent) => {
@@ -246,7 +247,6 @@ export function VodTimeline(props: {
 
   const [hover, setHover] = createSignal<number | null>(null);
   const chapterAt = (at: number) => (props.chapters.length > 1 ? props.chapters.find((chapter) => at >= chapter.start && at < chapter.end)?.game : undefined);
-  const zoomButton = "grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-40";
   /** The stretches no video covers, dimmed so what goes up stands out. */
   const gaps = createMemo(() => {
     const list: { start: number; end: number }[] = [];
@@ -336,14 +336,6 @@ export function VodTimeline(props: {
               </button>
             )}
           </For>
-        </div>
-        <div class="flex shrink-0 items-center" style={{ height: `${OVERVIEW}px` }} role="group" aria-label={t("Zoom")}>
-          <button type="button" class={zoomButton} aria-label={t("Zoom out")} title={t("Zoom out")} disabled={view().span >= total()} onClick={() => zoom(1)}>
-            <Minus class="size-3.5" aria-hidden="true" />
-          </button>
-          <button type="button" class={zoomButton} aria-label={t("Zoom in")} title={t("Zoom in")} disabled={view().span <= VOD_SPANS[0]} onClick={() => zoom(-1)}>
-            <Plus class="size-3.5" aria-hidden="true" />
-          </button>
         </div>
       </div>
 

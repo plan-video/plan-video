@@ -16,6 +16,7 @@ import { toast } from "somoto";
 
 import { StoryboardThumb } from "@/components/clips/clip-list";
 import { PlayMenu, QUALITIES, SPEEDS, StreamScreen, createStreamPlayer, quality, setQuality } from "@/components/clips/stream-player";
+import { ZoomButtons, type TimelineZoom } from "@/components/clips/stream-timeline";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PictureStage, VOD_SIDE_WIDTH } from "@/components/dashboard/page-skeleton";
 import { Button } from "@/components/ui/button";
@@ -203,6 +204,7 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void>; head?
 
   const [found, setFound] = createSignal<number[]>([]);
   const [marked, setMarked] = createSignal<Marked>({});
+  const [zoomer, setZoomer] = createSignal<TimelineZoom>();
   const anyMarked = () => marked().start !== undefined || marked().end !== undefined;
   const mark = (end: keyof Marked) => {
     const at = player.position();
@@ -505,6 +507,7 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void>; head?
               <span class="text-muted-foreground @min-[640px]:min-w-13">{clockOf(desk.seconds())}</span>
             </div>
             <div class="flex w-full items-center justify-between gap-1.5 @min-[640px]:ml-auto @min-[640px]:w-auto @min-[640px]:justify-end">
+              <ZoomButtons zoom={zoomer()} />
               <Button variant="secondary" class="gap-1.5 px-2.5 text-[11px]!" title={`${t("Split at playhead")} (S)`} disabled={desk.busy() || !splittable()} onClick={() => void split()}>
                 <Scissors class="size-3.5" aria-hidden="true" />
                 {t({ message: "Split", context: "cut a clip in two" })}
@@ -554,6 +557,7 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void>; head?
               setDragged(at);
             }}
             onTrim={(id, start, end) => desk.edits.move(id, { start, end })}
+            zoomer={setZoomer}
           />
         </div>
       </div>

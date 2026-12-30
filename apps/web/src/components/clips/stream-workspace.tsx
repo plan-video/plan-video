@@ -33,7 +33,7 @@ import type { StreamShown } from "./find-clips";
 import { vodOf } from "./sources";
 import { PlayMenu, QUALITIES, SPEEDS, StreamScreen, createStreamPlayer, quality, setQuality, type StreamPlayer } from "./stream-player";
 import { StreamSearch } from "./stream-search";
-import { StreamTimeline } from "./stream-timeline";
+import { StreamTimeline, ZoomButtons, type TimelineZoom } from "./stream-timeline";
 
 const LENGTHS = ["15", "30", "60", "90"] as const;
 type Length = (typeof LENGTHS)[number];
@@ -343,6 +343,7 @@ function Watch(props: {
 
   const [found, setFound] = createSignal<number[]>([]);
   const [marked, setMarked] = createSignal<Marked>({});
+  const [zoomer, setZoomer] = createSignal<TimelineZoom>();
   const shownClips = createMemo(() => [...clips()].sort((a, b) => a.start - b.start));
   const timelineClips = createMemo(() => shownClips().map((clip) => ({ id: clip.id, title: clip.title || t("Untitled clip"), start: clip.start, end: clip.end, active: props.watched.clip === clip.id, trims: !clip.id.startsWith("early:"), kills: clip.killTimes ?? [], score: clip.score ?? null })));
   const heard = () => (props.stream ? heardOf(props.stream) : NO_WORDS);
@@ -525,6 +526,7 @@ function Watch(props: {
             <span class="text-muted-foreground @min-[640px]:min-w-13">{clock(props.video.seconds)}</span>
           </div>
           <div class="flex w-full items-center justify-between gap-1.5 @min-[640px]:ml-auto @min-[640px]:w-auto @min-[640px]:justify-end" title={props.stream ? undefined : t("You can add your own clips once plan.video has found some.")}>
+            <ZoomButtons zoom={zoomer()} />
             <div role="group" aria-label={t("Clip length")} class={cx("flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-(--plane-layer-1) p-[3px]", !props.stream && "opacity-50")}>
               {markButton("start", t({ message: "Start", context: "Marking a clip" }), `${t("Start the clip here")} (I)`)}
               {markButton("end", t({ message: "End", context: "Marking a clip" }), `${t("End the clip here")} (O)`)}
@@ -588,6 +590,7 @@ function Watch(props: {
           }}
           onTrim={trim}
           onOpen={props.onEdit}
+          zoomer={setZoomer}
         />
       </div>
     </>
