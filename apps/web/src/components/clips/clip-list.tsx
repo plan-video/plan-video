@@ -410,6 +410,15 @@ export function ClipList(props: ClipListProps) {
             <MoreMoments clips={extras()} open={showMore()} vod={props.vod} board={props.board} onToggle={() => setShowMore((open) => !open)} />
             <Show when={showMore()}>
               <For each={extras()}>{(clip) => cardOf(clip)}</For>
+              <li class="col-span-full flex justify-center py-2">
+                <Button variant="secondary" aria-expanded="true" class="h-8 text-xs!" onClick={(event) => {
+                  event.currentTarget.closest("ul")?.querySelector("[data-more-moments]")?.scrollIntoView({ block: "nearest" });
+                  setShowMore(false);
+                }}>
+                  {t("Show less")}
+                  <PlaneIcon name="chevron-down" class="size-3.5 rotate-180" />
+                </Button>
+              </li>
             </Show>
           </Show>
         </ul>
@@ -657,7 +666,7 @@ function ViewerList(props: {
 function MoreMoments(props: { clips: ClipEdit[]; open: boolean; vod: string | undefined; board: Storyboard | null | undefined; onToggle(): void }) {
   const next = () => props.clips[0]!;
   return (
-    <li class="col-span-full">
+    <li data-more-moments class="col-span-full">
       <Show
         when={!props.open}
         fallback={
