@@ -6,7 +6,7 @@ It opens on **Streams**, where you turn a stream or a video into clips. The list
 
 <Steps>
   <Step title="Paste a link">
-    Under **Streams**, paste the link to a past stream on Twitch, Kick or YouTube into **Paste a stream link or add a video**, and press **Find clips** (the arrow on a phone). The stream opens, ready to [watch](#watch-the-stream). A channel's link works too, and opens its latest past stream. With no link in the box, **Find clips** shows past streams to pick from.
+    Under **Streams**, paste the link to a past stream on Twitch, Kick or YouTube into **Paste a stream link or add a video**, and press **Find clips**. The stream opens, ready to [watch](#watch-the-stream). A channel's link works too, and opens its latest past stream. With no link in the box, **Find clips** shows past streams to pick from.
   </Step>
   <Step title="Choose what to find">
     Press **Find clips** on the right, and its choices open under it. The button now says how much of the stream it will look through, such as **Find clips 4h**. Press it again to start, or **×** to close it.
@@ -63,7 +63,7 @@ Play the stream and press **Clip last 30 s** when something good happens: the 30
 
 ### Your channels
 
-**+** beside **Channels** on the left adds a Twitch, Kick or YouTube channel: choose the platform, start typing the name and pick the channel from the list, or paste its link. Click the channel to see its past streams, and click one to open it, then press **Find clips**. **Streams** lists the ones you've already found clips in under **Streams with clips**, and how many of their clips you've scheduled. Below them, **New streams** shows your channels' streams from the last two weeks that you haven't found clips in yet, once they're over. Click one to open it. To remove a channel, point at it and press **×**. On Twitch and Kick, **Show** → **Clips** lists what viewers clipped most in the last month. Click one to make it vertical straight away, with nothing to find first. You can add up to 10 channels, and they follow your account to your other devices.
+**+** beside **Channels** on the left adds a Twitch, Kick or YouTube channel: choose the platform, start typing the name and pick the channel from the list, or paste its link. Click the channel to see its past streams, and click one to open it, then press **Find clips**. **Streams** shows the ones you've already found clips in: the latest three big at the top, the rest under **Earlier streams** at the bottom, each with how many of their clips you've scheduled. Between them, **New streams** shows your channels' streams from the last two weeks that you haven't found clips in yet, once they're over, with each one's length in the corner. Click one to open it. To remove a channel, point at it and press **×**. On Twitch and Kick, **Show** → **Clips** lists what viewers clipped most in the last month. Click one to make it vertical straight away, with nothing to find first. You can add up to 10 channels, and they follow your account to your other devices.
 
 ### What it can read
 

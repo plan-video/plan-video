@@ -5,6 +5,7 @@
 import { For, Match, Show, Switch, type JSX } from "solid-js";
 
 import { defaultCalendarView, isCalendarView } from "@/components/calendar/default-view";
+import { ClipTitle } from "@/components/clips/studio-title";
 import { VOD_PAGE, VOD_TOP, VodTitle } from "@/components/vods/vod-title";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
@@ -314,6 +315,21 @@ function ClipsSkeleton() {
   // Beside the sidebar the page has only the streams, with no tabs over them.
   const beside = !isPhone();
   const alone = shown === null && !channels;
+  if (beside && !onChannel)
+    return (
+      <div aria-hidden="true" class={cx(VOD_PAGE, "h-full")}>
+        <div class={cx(VOD_TOP, alone ? "md:pt-[max(1.25rem,8svh)]" : "pt-[max(1rem,3svh)]")}>
+          <ClipTitle />
+          <Bar class="mt-6 h-14 w-full max-w-[600px] rounded-full" />
+          <Bar class="mt-3.5 h-3 w-72" />
+        </div>
+        {shown !== null && !list ? (
+          <div class="mt-12">
+            <StreamWallSkeleton />
+          </div>
+        ) : null}
+      </div>
+    );
   return (
     <div class="flex h-full flex-col">
       <div class={cx("flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10", beside && !alone && "px-4 pt-12", alone && "my-auto pb-28 max-md:pb-20")}>

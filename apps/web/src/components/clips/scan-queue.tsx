@@ -11,6 +11,7 @@ import { msg, t } from "@/lib/i18n";
 import { loadPace, secondsLeft, stepShare } from "@/lib/scan-pace";
 import { quietTitle, streamPicture } from "@/lib/stream-clips";
 import { queuedScans, runningScan, type Scan } from "./background-scan";
+import { LIT, PICTURE_CARD, PictureWords } from "./channels";
 import { SourceMark } from "./source-mark";
 import { linkSource } from "./sources";
 
@@ -111,7 +112,8 @@ export function ScanStrip(props: { scan: Scan; onOpen(): void }) {
 }
 
 /** The running scan among the streams, in the shape of the card it turns into. */
-export function ScanCard(props: { scan: Scan; list: boolean; onOpen(): void }) {
+/** `picture`: all picture with its words on it, as one of the three on top of Streams. */
+export function ScanCard(props: { scan: Scan; list: boolean; picture?: boolean; onOpen(): void }) {
   const progress = scanProgress(() => props.scan);
   const poster = () => streamPicture((props.scan.video ?? props.scan.shown)?.poster, props.list ? 320 : 1280);
   const source = () => props.scan.video?.source ?? linkSource(props.scan.link) ?? "twitch";
@@ -133,6 +135,21 @@ export function ScanCard(props: { scan: Scan; list: boolean; onOpen(): void }) {
   );
   return (
     <Show
+      when={!props.picture}
+      fallback={
+        <DashboardCardButton class={cx(PICTURE_CARD, "size-full")} onClick={props.onOpen}>
+          <Show when={poster()} fallback={<SourceMark id={source()} class="absolute top-1/2 left-1/2 size-9 -translate-1/2 rounded-lg" />}>
+            {(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-cover" />}
+          </Show>
+          <CardAction label={t("Open")} />
+          <span class="absolute top-2.5 left-2.5 rounded-md bg-primary px-1.5 py-0.5 text-[11px] leading-4 font-medium text-white">{t("Finding clips")}</span>
+          <PictureWords big title={scanTitle(props.scan)} detail={[line()]} />
+          <Bar share={progress.whole()} class="h-1 bg-black/60" />
+          <span class={LIT} />
+        </DashboardCardButton>
+      }
+    >
+    <Show
       when={props.list}
       fallback={
         <DashboardCardButton onClick={props.onOpen}>
@@ -149,6 +166,7 @@ export function ScanCard(props: { scan: Scan; list: boolean; onOpen(): void }) {
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">{words()}</div>
         <span class="shrink-0 pr-2 text-xs text-muted-foreground">{t("Finding clips")}</span>
       </DashboardCardButton>
+    </Show>
     </Show>
   );
 }

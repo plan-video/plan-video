@@ -5685,6 +5685,7 @@
   "Auto-scan {name}": "{name} automatisch scannen",
   "Show everyone": "Iedereen tonen",
   "Turn <from>streams</from> into <pill>videos</pill>": "Maak <pill>video's</pill> van <from>streams</from>",
+  "Turn <from>streams</from> into <pill>clips</pill>": "Maak <pill>clips</pill> van <from>streams</from>",
   "Follow a streamer and pick what goes to YouTube. With Auto-scan, every new stream is cut and transcribed for you.": "Volg een streamer en kies wat naar YouTube gaat. Met automatisch scannen wordt elke nieuwe stream voor je geknipt en uitgeschreven.",
   "Only show {name}": "Alleen {name} tonen",
   "{count, plural, one {# stream} other {# streams}}": "{count, plural, one {# stream} other {# streams}}",

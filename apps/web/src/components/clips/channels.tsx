@@ -350,6 +350,34 @@ export function StreamThumb(props: { item: Pick<ChannelStream, "thumb" | "source
 
 export { CardAction };
 
+/** A picture's edge, lit from above as the homepage's are. */
+export const LIT = "pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_1px_0_rgb(255_255_255/0.3),inset_0_0_0_1px_rgb(255_255_255/0.1)]";
+/** A card that is all picture, with its words on it. */
+export const PICTURE_CARD = "relative aspect-video gap-0 overflow-hidden rounded-xl bg-black p-0 text-[#fff]";
+/** Picture cards, as many across as fit. */
+export const PICTURE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-3";
+/** A size-20 heading over picture cards. */
+export const PICTURE_HEADING = "mb-3.5 text-[20px] leading-7 font-medium tracking-[-0.025em] text-foreground";
+
+/** A card's words on its picture, over a fade. `big`: one of the three on top of the page. */
+export function PictureWords(props: { title: JSX.Element; detail: JSX.Element[]; big?: boolean }) {
+  return (
+    <span class="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-[#000]/90 via-[#000]/50 to-transparent px-3.5 pt-14 pb-3.5 text-left text-[#fff]">
+      <span class={cx("block truncate font-medium", props.big ? "text-[16px] leading-5.5 tracking-[-0.01em]" : "text-[14px] leading-5")}>{props.title}</span>
+      <span class={cx("block truncate text-[#fff]/75 tabular-nums", props.big ? "text-[13px] leading-4.5" : "text-[12px] leading-4")}>
+        <For each={props.detail.filter(Boolean)}>
+          {(value, index) => (
+            <>
+              {index() ? " · " : ""}
+              {value}
+            </>
+          )}
+        </For>
+      </span>
+    </span>
+  );
+}
+
 /** `accent`: the badge is news (a clip not opened yet), in the brand colour. `done`: its clips are found or its videos made, so it steps back behind the ones still to do, with a tick by its badge. */
 export function ChannelCard(props: {
   item: ChannelStream;
@@ -360,6 +388,8 @@ export function ChannelCard(props: {
   live?: boolean;
   done?: boolean;
   list: boolean;
+  /** All picture, with the words on it. */
+  picture?: boolean;
   active?: boolean;
   marqueeIndex?: number;
   onClick(event?: MouseEvent): void;
@@ -370,7 +400,34 @@ export function ChannelCard(props: {
     </span>
   );
   const title = () => <p class={cx("truncate text-sm font-medium", props.done ? "text-muted-foreground group-hover:text-foreground" : "text-foreground")}>{props.item.title || t("Untitled")}</p>;
+  const badge = () => (
+    <Show when={props.badge}>
+      <span
+        class={cx(
+          "absolute top-2 left-2 flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
+          props.accent ? "bg-primary text-primary-foreground" : props.live ? "bg-destructive text-white" : "bg-black/70 text-white",
+        )}
+      >
+        <Show when={props.done && !props.live}>
+          <Icon name="confirm-check" class="size-3 text-[#b0ec9c]" />
+        </Show>
+        {props.badge}
+      </span>
+    </Show>
+  );
   return (
+    <Show
+      when={props.list || !props.picture}
+      fallback={
+        <DashboardCardButton class={PICTURE_CARD} marqueeIndex={props.marqueeIndex} onClick={props.onClick}>
+          {thumb()}
+          <CardAction label={props.action} />
+          {badge()}
+          <PictureWords title={props.item.title || t("Untitled")} detail={props.detail} />
+          <span class={LIT} />
+        </DashboardCardButton>
+      }
+    >
     <Show
       when={props.list}
       fallback={
@@ -378,19 +435,7 @@ export function ChannelCard(props: {
           <DashboardCardPreview class={props.done ? "bg-black" : undefined}>
             {thumb()}
             <CardAction label={props.action} />
-            <Show when={props.badge}>
-              <span
-                class={cx(
-                  "absolute top-2 left-2 flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
-                  props.accent ? "bg-primary text-primary-foreground" : props.live ? "bg-destructive text-white" : "bg-black/70 text-white",
-                )}
-              >
-                <Show when={props.done && !props.live}>
-                  <Icon name="confirm-check" class="size-3 text-[#b0ec9c]" />
-                </Show>
-                {props.badge}
-              </span>
-            </Show>
+            {badge()}
           </DashboardCardPreview>
           <div class="flex min-w-0 flex-col gap-0.5 px-2">
             {title()}
@@ -433,6 +478,7 @@ export function ChannelCard(props: {
           )}
         </For>
       </DashboardCardButton>
+    </Show>
     </Show>
   );
 }

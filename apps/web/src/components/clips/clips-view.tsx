@@ -13,12 +13,12 @@ import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { createProjectMarquee } from "@/components/dashboard/project-marquee";
-import { CLIPS_CHANNELS_KEY, CLIPS_SHOWN_KEY, CLIPS_TAB_KEY, PageSkeleton, skeletonFor } from "@/components/dashboard/page-skeleton";
+import { CLIPS_CHANNELS_KEY, CLIPS_SHOWN_KEY, CLIPS_TAB_KEY, PageSkeleton, StreamWall, skeletonFor } from "@/components/dashboard/page-skeleton";
 import { DashboardCardButton, DashboardCardPreview } from "@/components/dashboard/shared";
+import { PILL_BOX, PILL_BUTTON, PILL_INPUT } from "@/components/vods/vod-title";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isScreenTooSmall } from "@/components/screen-too-small";
 import { canEdit } from "@/components/unsupported-browser";
 import { useAuth } from "@/context/auth";
@@ -41,7 +41,9 @@ import { applyLook, loadClipTemplates, myClipTemplates, type ClipLook } from "@/
 import { chatCommands, listenedFor, listeningForClipWords } from "@/lib/clip-words";
 import { MOST_CHANNELS, loadStreamChannels, streamChannels, type StreamChannel } from "@/lib/stream-channels";
 import { cx } from "@/lib/cva";
+import { daysAgo } from "@/components/vods/vod-shared";
 import { intlLocale, msg, t } from "@/lib/i18n";
+import { site } from "@/lib/site";
 import { inGuestMode } from "@/lib/guest";
 import { ClipsRefused, fetchViewerClips, lookUpStream, streamPicture, type ChannelClip, type ChannelStream, type Heard, type ScanRange, type StreamMoment, type ViewerClip } from "@/lib/stream-clips";
 import { fetchLiveClips, twitchAvailable, twitchChannel, unseenLiveClips, watchLiveClips, type LiveClipEvent } from "@/lib/twitch-live";
@@ -49,7 +51,7 @@ import { rememberRemoved } from "@/lib/new-streams";
 import { isPhone } from "@/lib/phone";
 import { isInputTarget } from "@/utils";
 
-import { AddChannel, CARD_GRID, CardAction, CHANNEL_ORDERS, ChannelCard, ChannelGrid, ChannelSort, ChannelTab, FILLED_ROW, START_BOX, ShowsToggle, tabClass, ToolbarMenu, type ChannelOrder, type Shows } from "./channels";
+import { AddChannel, CARD_GRID, CardAction, CHANNEL_ORDERS, ChannelCard, ChannelGrid, ChannelSort, ChannelTab, FILLED_ROW, LIT, PICTURE_CARD, PICTURE_GRID, PICTURE_HEADING, PictureWords, ShowsToggle, tabClass, ToolbarMenu, type ChannelOrder, type Shows } from "./channels";
 import { Still } from "./clip-card";
 import { copyClip, downloadOriginal, renameClipProject } from "./clip-actions";
 import { ClipOpening, ClipsJoining } from "./clip-opening";
@@ -59,7 +61,7 @@ import { ClipEditor, type ClipActions } from "./clip-editor";
 import { BUILT_IN_TEMPLATES, templateForNewClips } from "./clip-templates";
 import { saveAhead } from "./clip-media";
 import { ClipList, LIST_TOOL, StoryboardThumb, clipKey, type AnyClip, type ViewerClips } from "./clip-list";
-import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark";
+import { SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, linkSource, sourceUrl, vodOf } from "./sources";
 import { ChatStartBox, LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
 import { foundClip, queuedScans, runningScan, scanChoices, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
@@ -72,7 +74,7 @@ import { RunningScan, ScanCard, ScanStrip } from "./scan-queue";
 import { NewStreams, createNewStreams } from "./new-streams";
 import { StreamPicker, quietTitle } from "./stream-picker";
 import { ALL_STREAMS, keepSavedStreams, setPageFilled, studioListName } from "./studio";
-import { StudioTitle } from "./studio-title";
+import { ClipTitle, StudioTitle } from "./studio-title";
 import { StreamWorkspace, type ClipPanel } from "./stream-workspace";
 
 /** A whole stream, whose clips are watched in it before one is opened; the rest open straight on a clip. */
@@ -1436,6 +1438,32 @@ function StreamPicture(props: { stream: ClipStream; width: number }) {
   );
 }
 
+/** The homepage's own streams, for a Streams page with none yet; an app built without the site does without. */
+const Example = (props: { name: string }) => (
+  <span class="relative block size-full overflow-hidden rounded-xl bg-black">
+    <img src={`/site/hero-split/${props.name}.webp`} alt="" class="size-full object-cover" />
+    <span class={LIT} />
+  </span>
+);
+
+/** How many streams the curve on top of Streams holds. */
+const ON_WALL = 3;
+
+/** A stream as its picture, with its words on it. `big`: one of the three on top. */
+function StreamCard(props: { stream: ClipStream; big?: boolean; active: boolean; marqueeIndex: number; onClick(event?: MouseEvent): void; onDelete(): void }) {
+  return (
+    <DashboardCardButton class={cx(PICTURE_CARD, props.big && "size-full")} marqueeIndex={props.marqueeIndex} onClick={props.onClick} onDelete={props.onDelete}>
+      <StreamPicture stream={props.stream} width={props.big ? 1920 : 1280} />
+      <CardAction label={isViewerClip(props.stream.video.id) ? t("Edit") : t("Open")} />
+      <PictureWords big={props.big} title={streamName(props.stream)} detail={[props.stream.video.channel, streamCount(props.stream), streamScheduled(props.stream), daysAgo(props.stream.video.createdAt)]} />
+      <span class={LIT} />
+      <Show when={props.active}>
+        <span class="pointer-events-none absolute inset-0 rounded-[inherit] bg-primary/15 ring-2 ring-primary ring-inset" />
+      </Show>
+    </DashboardCardButton>
+  );
+}
+
 /** `count` is how many selected streams the menu acts on, when this one is among several. */
 function StreamMenu(props: { stream: ClipStream; count: number; onOpen(id: string): void; onRemove(): void; children: JSX.Element }) {
   return (
@@ -1592,9 +1620,6 @@ function ScansLeft(props: { trial: boolean | undefined }) {
     </span>
   );
 }
-
-const GLYPH_INK: Record<Platform, string> = { twitch: "text-[#9146FF]", kick: "text-[#53FC18]", youtube: "text-[#FF0000]" };
-const GLYPH_HOVER: Record<Platform, string> = { twitch: "group-hover:text-[#9146FF]", kick: "group-hover:text-[#53FC18]", youtube: "group-hover:text-[#FF0000]" };
 
 function Start(props: {
   /** The one list to show, picked in the sidebar; without it the page has them all, as tabs. */
@@ -1825,46 +1850,19 @@ function Start(props: {
   const news = createNewStreams({ on: () => current() === RECENT && !inGuestMode(), streams: () => props.streams });
   const newRow = () => (
     <Show when={current() === RECENT}>
-      <NewStreams news={news} above={shown().length + (scanCard() ? 1 : 0)} list={view() === "list"} hold={!recent().length} onFindStream={props.onFindStream} />
+      <NewStreams news={news} above={shown().length + (scanCard() ? 1 : 0)} list={view() === "list"} picture={!!props.list} hold={!recent().length} onFindStream={props.onFindStream} />
     </Show>
   );
 
-  const linked = createMemo(() => linkSource(props.link));
   /** Nothing to list, so the page is the way to start. */
   const alone = () => (props.list ? current() === RECENT && !recent().length && !props.scan : !recent().length && !projects() && !streamChannels().length && !chatOffered());
   /** Lists under the link box, or the box on its own in the middle. */
   const listed = () => !!props.list && (!alone() || news.loading() || news.list(1).length > 0);
 
-  const platforms = () => (
-    <span class="flex shrink-0 items-center gap-2.5 px-1">
-      <For each={PLATFORMS}>
-        {(id) => (
-          <Tooltip placement="top" openDelay={120}>
-            <TooltipTrigger as="span" class="group -m-1 flex p-1" aria-label={SOURCE_NAMES[id]}>
-              <SourceGlyph
-                id={id}
-                plain
-                class={cx(
-                  "size-3.5 transition-[color,opacity] duration-150 group-hover:opacity-100",
-                  GLYPH_HOVER[id],
-                  linked() === id ? cx("opacity-100", GLYPH_INK[id]) : cx("text-muted-foreground", linked() ? "opacity-25" : "opacity-60"),
-                )}
-              />
-            </TooltipTrigger>
-            <TooltipContent>{SOURCE_NAMES[id]}</TooltipContent>
-          </Tooltip>
-        )}
-      </For>
-    </span>
-  );
   let linkInput!: HTMLInputElement;
   const linkBox = () => (
     <form
-      class={cx(
-        START_BOX,
-        "h-14 transition-colors",
-        props.dropping ? "border-primary bg-(--plane-layer-3)" : "border-(--plane-border-subtle-1) bg-(--plane-layer-2) focus-within:border-(--plane-border-strong)",
-      )}
+      class={cx(PILL_BOX, props.dropping && "ring-primary!")}
       onSubmit={(event) => {
         event.preventDefault();
         if (props.link.trim()) props.onFind();
@@ -1872,12 +1870,12 @@ function Start(props: {
         else linkInput.focus();
       }}
     >
-      <UploadClipsButton look="box" busy={props.uploading} onFiles={props.onUpload} />
+      <UploadClipsButton look="knob" busy={props.uploading} onFiles={props.onUpload} />
       <input
         ref={linkInput}
         type="text"
         inputmode="url"
-        class="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-(--plane-text-placeholder)"
+        class={PILL_INPUT}
         value={props.link}
         onInput={(event) => props.onLink(event.currentTarget.value)}
         placeholder={props.dropping ? t("Drop to add your videos") : t("Paste a stream link or add a video")}
@@ -1886,21 +1884,12 @@ function Start(props: {
         autocomplete="off"
         autofocus
       />
-      <Show
-        when={props.list}
-        fallback={
-          <Button type="submit" class="size-8 shrink-0 rounded-full p-0 disabled:bg-transparent disabled:bg-none disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none disabled:ring-1 disabled:ring-(--plane-border-strong)" disabled={!props.link.trim()} aria-busy={props.starting} aria-label={t("Open")} title={t("Open")}>
-            <Icon name={props.starting ? "spinner-loader" : "arrow-top"} class={props.starting ? "size-4 animate-spin" : "size-4"} />
-          </Button>
-        }
-      >
-        <Button type="submit" class="-mr-0.5 h-9 shrink-0 gap-1.5 rounded-lg px-3.5 text-sm" aria-busy={props.starting}>
-          <Show when={props.starting}>
-            <Icon name="spinner-loader" class="size-4 animate-spin" />
-          </Show>
-          {t("Find clips")}
-        </Button>
-      </Show>
+      <button type="submit" class={PILL_BUTTON} aria-busy={props.starting}>
+        <Show when={props.starting}>
+          <Icon name="spinner-loader" class="size-4 animate-spin" />
+        </Show>
+        {t("Find clips")}
+      </button>
     </form>
   );
   const tools = () => (
@@ -2073,14 +2062,60 @@ function Start(props: {
   );
 
   const hero = () => (
-    <StartHero title={t("Turn streams and videos into clips")} box={linkBox()}>
-      <Show when={props.error} fallback={<ScansLeft trial={props.trial} />}>
-        <span class="text-destructive" role="alert">
-          {props.error}
-        </span>
+    <>
+      <ClipTitle />
+      <div class="mt-6 w-full max-w-[600px] max-md:mt-5">{linkBox()}</div>
+      <div class="mt-3 flex min-h-5 max-w-[600px] flex-wrap items-center justify-center gap-x-3 gap-y-1 px-2 text-center text-[13px] leading-5 text-balance">
+        <Show when={props.error} fallback={<ScansLeft trial={props.trial} />}>
+          <span class="text-destructive" role="alert">
+            {props.error}
+          </span>
+        </Show>
+      </div>
+    </>
+  );
+
+  // The newest three on a curve, as VOD Studio's: a scan under way is the first of them.
+  const lead = () => (scanCard() ? 1 : 0);
+  const full = () => shown().length + lead() >= ON_WALL;
+  const more = () => shown().slice((full() ? ON_WALL : 1) - lead());
+  const streamCard = (stream: ClipStream, big = false) => (
+    <StreamMenu stream={stream} count={choosing(stream).length} onOpen={props.onOpen} onRemove={() => remove(choosing(stream))}>
+      <StreamCard
+        stream={stream}
+        big={big}
+        active={selected().has(stream.video.id)}
+        marqueeIndex={shown().indexOf(stream)}
+        onClick={(event) => pick(stream, event)}
+        onDelete={() => remove(choosing(stream))}
+      />
+    </StreamMenu>
+  );
+  const slot = (place: number) => (place < lead() ? <ScanCard scan={scanCard()!} list={false} picture onOpen={props.onOpenScan} /> : streamCard(shown()[place - lead()]!, true));
+  const earlier = () => (order() === "opened" || order() === "newest" ? t("Earlier streams") : t("Streams with clips"));
+  const wall = () => (
+    <Show
+      when={shown().length || scanCard()}
+      fallback={
+        <>
+          <p class="px-2 py-12 text-center text-sm text-muted-foreground">{t("No streams from {platform} yet.", { platform: SOURCE_NAMES[filter() as Platform] ?? "" })}</p>
+          <div class="px-6 max-md:px-4">{newRow()}</div>
+        </>
+      }
+    >
+      <div class="mt-12">
+        <StreamWall left={full() ? slot(0) : undefined} middle={slot(full() ? 1 : 0)} right={full() ? slot(2) : undefined} />
+      </div>
+      <div class="px-6 max-md:px-4">{newRow()}</div>
+      <Show when={more().length}>
+        <section class="px-6 pt-10 max-md:px-4">
+          <h3 class={PICTURE_HEADING}>{earlier()}</h3>
+          <div class={PICTURE_GRID}>
+            <For each={more()}>{(stream) => streamCard(stream)}</For>
+          </div>
+        </section>
       </Show>
-      <span class="ml-auto shrink-0">{platforms()}</span>
-    </StartHero>
+    </Show>
   );
 
   const title = () => studioListName(current());
@@ -2096,7 +2131,7 @@ function Start(props: {
           <Show when={onChat() && twitchChannel()}>
             <LiveBotButton />
           </Show>
-          <Show when={current() !== RECENT}>{tools()}</Show>
+          <Show when={current() !== RECENT || recent().length || props.scan}>{tools()}</Show>
         </Show>
       </DashboardPageHeader>
     </Show>
@@ -2116,18 +2151,40 @@ function Start(props: {
       <Show
         when={!listed()}
         fallback={
-          <section data-slot="clip-streams" class="flex w-full flex-1 flex-col gap-3 px-4 pt-2 pb-8">
-            <Show when={current() === RECENT}>
-              <div class="flex flex-col items-center px-2 pt-10 pb-7">{hero()}</div>
-              <Show when={recent().length || props.scan}>
-                <div class="flex min-h-7 items-center gap-2 px-2">
-                  <h3 class="mr-auto text-sm font-medium text-foreground">{t("Streams with clips")}</h3>
-                  {tools()}
-                </div>
+          <Show
+            when={current() === RECENT}
+            fallback={
+              <section data-slot="clip-streams" class="flex w-full flex-1 flex-col gap-3 px-4 pt-2 pb-8">
+                <Show when={!alone()}>{cards()}</Show>
+                {newRow()}
+              </section>
+            }
+          >
+            <section data-slot="clip-streams" class="flex w-full flex-1 flex-col pt-[max(1rem,3svh)] pb-16 [container-type:inline-size] max-md:pt-8">
+              <div class="relative z-10 flex flex-col items-center px-6 max-md:px-4">{hero()}</div>
+              <Show when={!alone()}>
+                <Show when={view() === "list"} fallback={wall()}>
+                  <div class="flex flex-col gap-3 px-4 pt-10">
+                    <h3 class="px-2 text-sm font-medium text-foreground">{t("Streams with clips")}</h3>
+                    {cards()}
+                  </div>
+                </Show>
               </Show>
+              <Show when={view() === "list" || alone()}>
+                <div class={view() === "list" ? "px-4" : "px-6 max-md:px-4"}>{newRow()}</div>
+              </Show>
+            </section>
+          </Show>
+        }
+      >
+      <Show
+        when={!props.list}
+        fallback={
+          <section class="flex w-full flex-1 flex-col pt-[max(1.25rem,8svh)] pb-10 [container-type:inline-size] max-md:pt-8">
+            <div class="relative z-10 flex flex-col items-center px-6 max-md:px-4">{hero()}</div>
+            <Show when={site}>
+              <StreamWall bleed class="mt-12 lg:mt-3" left={<Example name="tarik" />} middle={<Example name="jynxzi" />} right={<Example name="pge4" />} />
             </Show>
-            <Show when={!alone()}>{cards()}</Show>
-            {newRow()}
           </section>
         }
       >
@@ -2202,6 +2259,7 @@ function Start(props: {
           </section>
         </Show>
       </div>
+      </Show>
       </Show>
       <Show when={marquee.rect() ?? chatMarquee.rect()}>
         {(box) => (

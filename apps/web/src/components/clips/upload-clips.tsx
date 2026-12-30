@@ -7,6 +7,8 @@ import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
+import { PILL_KNOB } from "@/components/vods/vod-title";
+import { cx } from "@/lib/cva";
 import { MOST_UPLOAD_SECONDS, clipOfUpload, keepFile, readUpload, uploadTitle } from "@/lib/clip-uploads";
 import { UPLOAD_ACCEPT } from "@/lib/handed-uploads";
 import { t } from "@/lib/i18n";
@@ -42,7 +44,8 @@ export async function clipsOfFiles(files: File[]): Promise<ClipEdit[]> {
 }
 
 /** Opens the file picker; `box` sits in the link box, mirroring its send button; `words` says what it does. */
-export function UploadClipsButton(props: { look: "box" | "list" | "words" | "main"; busy: boolean; onFiles(files: File[]): void }) {
+/** `knob`: the round button at the start of the homepage-style link box. */
+export function UploadClipsButton(props: { look: "box" | "knob" | "list" | "words" | "main"; busy: boolean; onFiles(files: File[]): void }) {
   let input!: HTMLInputElement;
   return (
     <>
@@ -83,6 +86,18 @@ export function UploadClipsButton(props: { look: "box" | "list" | "words" | "mai
         >
           <Icon name={props.busy ? "spinner-loader" : "plus-add"} class={props.busy ? "size-5 animate-spin" : "size-5"} />
         </Button>
+      </Show>
+      <Show when={props.look === "knob"}>
+        <button
+          type="button"
+          disabled={props.busy}
+          class={cx(PILL_KNOB, "outline-none transition-[filter] hover:brightness-125 focus-ring disabled:opacity-60 in-data-[dashboard-theme=light]:hover:brightness-95")}
+          aria-label={t("Add your own videos")}
+          title={t("Add your own videos")}
+          onClick={() => input.click()}
+        >
+          <Icon name={props.busy ? "spinner-loader" : "plus-add"} class={props.busy ? "size-5 animate-spin" : "size-5"} />
+        </button>
       </Show>
       <Show when={props.look === "list"}>
         <button type="button" disabled={props.busy} class={LIST_TOOL} aria-label={t("Add your own videos")} title={t("Add your own videos")} onClick={() => input.click()}>

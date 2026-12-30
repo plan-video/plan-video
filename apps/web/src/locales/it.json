@@ -5685,6 +5685,7 @@
   "Auto-scan {name}": "Scansione automatica di {name}",
   "Show everyone": "Mostra tutti",
   "Turn <from>streams</from> into <pill>videos</pill>": "Trasforma le <from>dirette</from> in <pill>video</pill>",
+  "Turn <from>streams</from> into <pill>clips</pill>": "Trasforma le <from>dirette</from> in <pill>clip</pill>",
   "Follow a streamer and pick what goes to YouTube. With Auto-scan, every new stream is cut and transcribed for you.": "Segui uno streamer e scegli cosa va su YouTube. Con la scansione automatica, ogni nuova diretta viene tagliata e trascritta per te.",
   "Only show {name}": "Mostra solo {name}",
   "{count, plural, one {# stream} other {# streams}}": "{count, plural, one {# diretta} other {# dirette}}",

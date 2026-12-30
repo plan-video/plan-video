@@ -5685,6 +5685,7 @@
   "Auto-scan {name}": "Analyse auto de {name}",
   "Show everyone": "Tout afficher",
   "Turn <from>streams</from> into <pill>videos</pill>": "Du <from>stream</from> à la <pill>vidéo</pill>",
+  "Turn <from>streams</from> into <pill>clips</pill>": "Du <from>stream</from> au <pill>clip</pill>",
   "Follow a streamer and pick what goes to YouTube. With Auto-scan, every new stream is cut and transcribed for you.": "Suivez un streamer et choisissez ce qui part sur YouTube. Avec l'analyse auto, chaque nouveau stream est découpé et transcrit pour vous.",
   "Only show {name}": "Afficher seulement {name}",
   "{count, plural, one {# stream} other {# streams}}": "{count, plural, one {# stream} other {# streams}}",

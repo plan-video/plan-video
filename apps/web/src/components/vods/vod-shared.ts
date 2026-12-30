@@ -81,12 +81,13 @@ export function agoOf(iso: string | null | undefined, now = Date.now()): string 
   return months > -12 ? format.format(months, "month") : format.format(Math.round(days / 365.25), "year");
 }
 
-/** "today", "yesterday", "3 days ago": for a date that may only be right to the day, as YouTube's lists are. */
+/** "today", "yesterday", "3 days ago", then "18 Dec": for a date that may only be right to the day, as YouTube's lists are. */
 export function daysAgo(iso: string | null | undefined, now = Date.now()): string {
   const at = Date.parse(iso ?? "");
   if (!Number.isFinite(at)) return "";
   const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
-  return new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" }).format(Math.min(0, days), "day");
+  if (days > -7) return new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" }).format(Math.min(0, days), "day");
+  return new Intl.DateTimeFormat(intlLocale(), { day: "numeric", month: "short", year: new Date(at).getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" }).format(at);
 }
 
 /** "Today", "Yesterday", "Monday", then "18 Dec": the shortest that says which stream it was. */

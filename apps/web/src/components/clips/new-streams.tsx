@@ -13,7 +13,7 @@ import { streamChannels, type StreamChannel } from "@/lib/stream-channels";
 import type { ChannelStream } from "@/lib/stream-clips";
 
 import { queuedScans, runningScan } from "./background-scan";
-import { CARD_GRID, ChannelCard, listingOf } from "./channels";
+import { CARD_GRID, ChannelCard, PICTURE_GRID, PICTURE_HEADING, listingOf } from "./channels";
 import { sourceUrl } from "./sources";
 import { quietTitle } from "./stream-picker";
 
@@ -62,12 +62,17 @@ export function createNewStreams(options: { on(): boolean; streams(): ClipStream
 
 const MIN_CARD = 300;
 const GAP = 2;
+/** As PICTURE_GRID lays them out. */
+const MIN_PICTURE = 290;
+const PICTURE_GAP = 12;
 
 /** One row of them. `above` is how many cards the row over it holds, so the two line up. */
 export function NewStreams(props: {
   news: ReturnType<typeof createNewStreams>;
   above: number;
   list: boolean;
+  /** All picture, with the words on them, under the streams on top of the page. */
+  picture?: boolean;
   /** Whether to hold their place while they're read. */
   hold: boolean;
   onFindStream(stream: ChannelStream, channel: StreamChannel): void;
@@ -79,31 +84,36 @@ export function NewStreams(props: {
     observer.observe(box);
     onCleanup(() => observer.disconnect());
   });
+  const picture = () => props.picture && !props.list;
   const columns = () => {
+    if (picture()) return Math.max(1, Math.floor((width() + PICTURE_GAP) / (Math.min(width(), MIN_PICTURE) + PICTURE_GAP)));
     const fit = Math.max(1, Math.floor((width() + GAP) / (MIN_CARD + GAP)));
     return props.above > 3 && props.above < fit ? props.above : fit;
   };
   const count = () => (props.list ? 5 : columns() < 3 ? 4 : columns());
   const shown = createMemo(() => (width() ? props.news.list(count()) : []));
   const holding = () => props.hold && props.news.loading();
-  const grid = () => ({ class: props.list ? "flex flex-col gap-0.5" : CARD_GRID, style: props.list ? undefined : { "grid-template-columns": `repeat(${columns()}, minmax(0, 1fr))` } });
+  const grid = () =>
+    picture() ? { class: PICTURE_GRID, style: undefined } : { class: props.list ? "flex flex-col gap-0.5" : CARD_GRID, style: props.list ? undefined : { "grid-template-columns": `repeat(${columns()}, minmax(0, 1fr))` } };
   return (
     <div ref={box}>
       <Show when={shown().length || holding()}>
-        <div class="flex flex-col gap-3 pt-5">
-          <div class="flex min-h-7 items-center px-2">
-            <h3 class="text-sm font-medium text-foreground">{t("New streams")}</h3>
-          </div>
+        <div class={picture() ? "pt-10" : "flex flex-col gap-3 pt-5"}>
+          <Show when={picture()} fallback={<div class="flex min-h-7 items-center px-2"><h3 class="text-sm font-medium text-foreground">{t("New streams")}</h3></div>}>
+            <h3 class={PICTURE_HEADING}>{t("New streams")}</h3>
+          </Show>
           <div {...grid()} aria-busy={holding()}>
             <Show
               when={!holding()}
               fallback={
                 <For each={Array.from({ length: count() })}>
                   {() => (
+                    <Show when={!picture()} fallback={<span class="aspect-video rounded-xl bg-(--plane-layer-2)" aria-hidden="true" />}>
                     <div class={cx("flex px-2 pt-2", props.list ? "items-center gap-4 pb-2" : "flex-col gap-3 pb-3")} aria-hidden="true">
                       <span class={cx("aspect-video rounded-md bg-(--plane-layer-2)", props.list ? "w-28 shrink-0" : "w-full")} />
                       <span class="mx-2 h-3 w-1/2 rounded bg-(--plane-layer-2)" />
                     </div>
+                    </Show>
                   )}
                 </For>
               }
@@ -113,8 +123,9 @@ export function NewStreams(props: {
                   <ChannelCard
                     item={{ ...stream, title: quietTitle(stream.title) }}
                     list={props.list}
-                    badge={props.list ? channel.name : undefined}
-                    detail={props.list ? [daysAgo(stream.createdAt), clock(stream.seconds)] : [channel.name, daysAgo(stream.createdAt), clock(stream.seconds)]}
+                    picture={picture()}
+                    badge={props.list ? channel.name : picture() ? clock(stream.seconds) : undefined}
+                    detail={props.list ? [daysAgo(stream.createdAt), clock(stream.seconds)] : picture() ? [channel.name, daysAgo(stream.createdAt)] : [channel.name, daysAgo(stream.createdAt), clock(stream.seconds)]}
                     action={t("Find clips")}
                     onClick={() => props.onFindStream(stream, channel)}
                   />

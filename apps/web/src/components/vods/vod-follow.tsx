@@ -5,6 +5,7 @@
 import { useSearchParams } from "@solidjs/router";
 import { For, Index, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
+import { LIT } from "@/components/clips/channels";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { StreamWall } from "@/components/dashboard/page-skeleton";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ import { activeWorkspaceId } from "@/lib/workspaces";
 import { ChannelPicture } from "./vod-bits";
 import { said } from "./vod-desk";
 import { DEFAULT_SETTINGS, channelName, useVods } from "./vod-shared";
-import { VOD_PAGE, VOD_TOP, VodTitle } from "./vod-title";
+import { PILL_BOX, PILL_BUTTON, PILL_INPUT, PILL_KNOB, VOD_PAGE, VOD_TOP, VodTitle } from "./vod-title";
 
 const TYPING_MS = 200;
 const MOST_FOUND = 6;
@@ -195,13 +196,13 @@ export function FollowBox(props: Adding & { focus?: boolean; onFocus?(): void })
       onKeyDown={(event) => event.key === "Escape" && (setOpen(false), input.blur())}
     >
       <form
-        class="flex h-14 items-center gap-2.5 rounded-full bg-[linear-gradient(#292a2d,#202124)] p-1.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.17),inset_0_0_0_1px_rgb(255_255_255/0.055),0_2px_6px_-1px_rgb(0_0_0/0.4),0_24px_48px_-20px_rgb(0_0_0/0.8)] ring-1 ring-transparent transition-shadow focus-within:ring-white/30 max-sm:gap-2 in-data-[dashboard-theme=light]:bg-[#fff] in-data-[dashboard-theme=light]:bg-none in-data-[dashboard-theme=light]:shadow-[inset_0_0_0_1px_rgb(20_22_28/0.1),0_1px_2px_rgb(20_22_28/0.05),0_20px_44px_-20px_rgb(20_22_28/0.24)] in-data-[dashboard-theme=light]:focus-within:ring-black/20"
+        class={PILL_BOX}
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
-        <span aria-hidden="true" class="grid aspect-square h-full shrink-0 place-items-center rounded-full bg-[linear-gradient(#3b3c40,#2d2e32)] text-white/85 shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_1px_3px_rgb(0_0_0/0.35)] in-data-[dashboard-theme=light]:bg-[linear-gradient(#f8f8f9,#ededef)] in-data-[dashboard-theme=light]:text-black/70 in-data-[dashboard-theme=light]:shadow-[inset_0_1px_0_#fff,inset_0_0_0_1px_rgb(20_22_28/0.06)]">
+        <span aria-hidden="true" class={PILL_KNOB}>
           <PlaneIcon name="search" class="size-4" />
         </span>
         <input
@@ -218,12 +219,12 @@ export function FollowBox(props: Adding & { focus?: boolean; onFocus?(): void })
             setText(event.currentTarget.value);
             setOpen(true);
           }}
-          class="h-full min-w-0 flex-1 bg-transparent text-[16px] text-ellipsis text-foreground outline-none placeholder:text-(--plane-text-tertiary)"
+          class={PILL_INPUT}
         />
         <button
           type="submit"
           disabled={!!busy()}
-          class="inline-flex h-full shrink-0 items-center rounded-full bg-[linear-gradient(#fff_35%,#e4e4e8)] px-5.5 text-[15px] font-medium tracking-[-0.01em] whitespace-nowrap text-[#0e0f11] shadow-[0_1px_2px_rgb(0_0_0/0.4),0_8px_18px_-8px_rgb(0_0_0/0.7)] transition-[filter] hover:brightness-90 focus-ring disabled:opacity-60 max-sm:px-4.5 in-data-[dashboard-theme=light]:bg-[linear-gradient(#303237,#131417)] in-data-[dashboard-theme=light]:text-[#fff] in-data-[dashboard-theme=light]:hover:brightness-125"
+          class={PILL_BUTTON}
         >
           {t("Follow")}
         </button>
@@ -275,8 +276,7 @@ const Example = (props: { name: string }) => (
   </span>
 );
 
-/** A picture's edge, lit from above as the homepage's are. */
-export const LIT = "pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_1px_0_rgb(255_255_255/0.3),inset_0_0_0_1px_rgb(255_255_255/0.1)]";
+export { LIT };
 
 /** VOD Studio with nobody in it yet. Following takes none of their streams: that's Auto-scan. */
 export function FollowStart(props: Adding) {
