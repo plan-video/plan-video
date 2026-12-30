@@ -8,7 +8,7 @@ import { daysAgo } from "@/components/vods/vod-shared";
 import { clock, type ClipStream } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
-import { newStreams, removedStreams } from "@/lib/new-streams";
+import { newStreams, removedStreams, type NewStream } from "@/lib/new-streams";
 import { streamChannels, type StreamChannel } from "@/lib/stream-channels";
 import type { ChannelStream } from "@/lib/stream-clips";
 
@@ -66,6 +66,23 @@ const GAP = 2;
 const MIN_PICTURE = 290;
 const PICTURE_GAP = 12;
 
+/** One of them, all picture. `big`: beside the streams with clips on top of the page. */
+export function NewStreamCard(props: { item: NewStream; big?: boolean; onFindStream(stream: ChannelStream, channel: StreamChannel): void }) {
+  const stream = () => props.item.stream;
+  return (
+    <ChannelCard
+      item={{ ...stream(), title: quietTitle(stream().title) }}
+      list={false}
+      picture
+      big={props.big}
+      badge={clock(stream().seconds)}
+      detail={[props.item.channel.name, daysAgo(stream().createdAt)]}
+      action={t("Find clips")}
+      onClick={() => props.onFindStream(stream(), props.item.channel)}
+    />
+  );
+}
+
 /** One row of them. `above` is how many cards the row over it holds, so the two line up. */
 export function NewStreams(props: {
   news: ReturnType<typeof createNewStreams>;
@@ -73,6 +90,8 @@ export function NewStreams(props: {
   list: boolean;
   /** All picture, with the words on them, under the streams on top of the page. */
   picture?: boolean;
+  /** Those already on top of the page. */
+  skip?: readonly NewStream[];
   /** Whether to hold their place while they're read. */
   hold: boolean;
   onFindStream(stream: ChannelStream, channel: StreamChannel): void;
@@ -91,7 +110,11 @@ export function NewStreams(props: {
     return props.above > 3 && props.above < fit ? props.above : fit;
   };
   const count = () => (props.list ? 5 : columns() < 3 ? 4 : columns());
-  const shown = createMemo(() => (width() ? props.news.list(count()) : []));
+  const shown = createMemo(() => {
+    if (!width()) return [];
+    const skip = new Set(props.skip?.map((item) => item.stream.id));
+    return props.news.list(count() + skip.size).filter((item) => !skip.has(item.stream.id));
+  });
   const holding = () => props.hold && props.news.loading();
   const grid = () =>
     picture() ? { class: PICTURE_GRID, style: undefined } : { class: props.list ? "flex flex-col gap-0.5" : CARD_GRID, style: props.list ? undefined : { "grid-template-columns": `repeat(${columns()}, minmax(0, 1fr))` } };
@@ -119,16 +142,17 @@ export function NewStreams(props: {
               }
             >
               <For each={shown()}>
-                {({ stream, channel }) => (
-                  <ChannelCard
-                    item={{ ...stream, title: quietTitle(stream.title) }}
-                    list={props.list}
-                    picture={picture()}
-                    badge={props.list ? channel.name : picture() ? clock(stream.seconds) : undefined}
-                    detail={props.list ? [daysAgo(stream.createdAt), clock(stream.seconds)] : picture() ? [channel.name, daysAgo(stream.createdAt)] : [channel.name, daysAgo(stream.createdAt), clock(stream.seconds)]}
-                    action={t("Find clips")}
-                    onClick={() => props.onFindStream(stream, channel)}
-                  />
+                {(item) => (
+                  <Show when={!picture()} fallback={<NewStreamCard item={item} onFindStream={props.onFindStream} />}>
+                    <ChannelCard
+                      item={{ ...item.stream, title: quietTitle(item.stream.title) }}
+                      list={props.list}
+                      badge={props.list ? item.channel.name : undefined}
+                      detail={[!props.list && item.channel.name, daysAgo(item.stream.createdAt), clock(item.stream.seconds)]}
+                      action={t("Find clips")}
+                      onClick={() => props.onFindStream(item.stream, item.channel)}
+                    />
+                  </Show>
                 )}
               </For>
             </Show>

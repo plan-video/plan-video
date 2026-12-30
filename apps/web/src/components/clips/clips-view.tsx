@@ -71,7 +71,7 @@ import { dayLabel } from "./why-no-clip";
 import { ScanOffer, markScanOfferSeen, scanOfferSeen } from "./scan-offer";
 import { justFoundStream, setJustFoundStream } from "./scan-ready";
 import { RunningScan, ScanCard, ScanStrip } from "./scan-queue";
-import { NewStreams, createNewStreams } from "./new-streams";
+import { NewStreamCard, NewStreams, createNewStreams } from "./new-streams";
 import { StreamPicker, quietTitle } from "./stream-picker";
 import { ALL_STREAMS, keepSavedStreams, setPageFilled, studioListName } from "./studio";
 import { ClipTitle, StudioTitle } from "./studio-title";
@@ -1763,6 +1763,8 @@ function Start(props: {
     return list;
   });
 
+  const onCurve = () => shown().length + (scanCard() ? 1 : 0);
+
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
   let anchor: string | null = null;
   const chosen = () => shown().filter((stream) => selected().has(stream.video.id));
@@ -1859,9 +1861,15 @@ function Start(props: {
   });
 
   const news = createNewStreams({ on: () => current() === RECENT && !inGuestMode(), streams: () => props.streams });
+  // With fewer than three streams on the curve, new ones take the places left, or none when they can't fill it.
+  const spare = () => (props.list && view() !== "list" && filter() === "all" && onCurve() ? Math.max(0, ON_WALL - onCurve()) : 0);
+  const fills = createMemo(() => {
+    const found = spare() ? news.list(spare()) : [];
+    return found.length === spare() ? found : [];
+  });
   const newRow = () => (
     <Show when={current() === RECENT}>
-      <NewStreams news={news} above={shown().length + (scanCard() ? 1 : 0)} list={view() === "list"} picture={!!props.list} hold={!recent().length} onFindStream={props.onFindStream} />
+      <NewStreams news={news} skip={fills()} above={onCurve()} list={view() === "list"} picture={!!props.list} hold={!recent().length} onFindStream={props.onFindStream} />
     </Show>
   );
 
@@ -2088,7 +2096,8 @@ function Start(props: {
 
   // The newest three on a curve, as VOD Studio's: a scan under way is the first of them.
   const lead = () => (scanCard() ? 1 : 0);
-  const full = () => shown().length + lead() >= ON_WALL;
+  const filling = () => spare() > 0 && news.loading();
+  const full = () => onCurve() >= ON_WALL || fills().length > 0 || filling();
   const more = () => shown().slice((full() ? ON_WALL : 1) - lead());
   const streamCard = (stream: ClipStream, big = false) => (
     <StreamMenu stream={stream} count={choosing(stream).length} onOpen={props.onOpen} onRemove={() => remove(choosing(stream))}>
@@ -2102,7 +2111,12 @@ function Start(props: {
       />
     </StreamMenu>
   );
-  const slot = (place: number) => (place < lead() ? <ScanCard scan={scanCard()!} list={false} picture onOpen={props.onOpenScan} /> : streamCard(shown()[place - lead()]!, true));
+  const slot = (place: number) => {
+    if (place < lead()) return <ScanCard scan={scanCard()!} list={false} picture onOpen={props.onOpenScan} />;
+    if (place < onCurve()) return streamCard(shown()[place - lead()]!, true);
+    const item = fills()[place - onCurve()];
+    return item ? <NewStreamCard item={item} big onFindStream={props.onFindStream} /> : <span class="block size-full rounded-xl bg-(--plane-layer-2)" aria-hidden="true" />;
+  };
   const earlier = () => (order() === "opened" || order() === "newest" ? t("Earlier streams") : t("Streams with clips"));
   const wall = () => (
     <Show

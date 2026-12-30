@@ -390,6 +390,8 @@ export function ChannelCard(props: {
   list: boolean;
   /** All picture, with the words on it. */
   picture?: boolean;
+  /** One of the three on top of the page. */
+  big?: boolean;
   active?: boolean;
   marqueeIndex?: number;
   onClick(event?: MouseEvent): void;
@@ -419,11 +421,11 @@ export function ChannelCard(props: {
     <Show
       when={props.list || !props.picture}
       fallback={
-        <DashboardCardButton class={PICTURE_CARD} marqueeIndex={props.marqueeIndex} onClick={props.onClick}>
+        <DashboardCardButton class={cx(PICTURE_CARD, props.big && "size-full")} marqueeIndex={props.marqueeIndex} onClick={props.onClick}>
           {thumb()}
           <CardAction label={props.action} />
           {badge()}
-          <PictureWords title={props.item.title || t("Untitled")} detail={props.detail} />
+          <PictureWords big={props.big} title={props.item.title || t("Untitled")} detail={props.detail} />
           <span class={LIT} />
         </DashboardCardButton>
       }
