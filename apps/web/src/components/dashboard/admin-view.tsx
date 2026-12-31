@@ -171,7 +171,7 @@ function Tiles(props: { report: AdminReport; networks: NetworkSummary[] }) {
         value={count(sum((network) => network.sent))}
         note={
           refused()
-            ? t("{failed} failed · {refused} turned down by plan limits", { failed: count(sum((network) => network.failedPosts)), refused: count(refused()) })
+            ? t("{failed} failed · {refused} turned down by limits", { failed: count(sum((network) => network.failedPosts)), refused: count(refused()) })
             : t("{failed} failed", { failed: count(sum((network) => network.failedPosts)) })
         }
       />
@@ -229,7 +229,7 @@ function Posting(props: { networks: NetworkSummary[] }) {
   const order = ["broken", "near", "ok", "idle"];
   const sorted = () => [...props.networks].sort((a, b) => order.indexOf(networkHealth(a).level) - order.indexOf(networkHealth(b).level) || b.sent - a.sent);
   return (
-    <DashboardSurfaceSection title={t("Posting, last 24 hours")} description={t("A plan limit turning a post down isn't the network failing.")}>
+    <DashboardSurfaceSection title={t("Posting, last 24 hours")} description={t("A plan limit or a file too large for the network isn't the network failing.")}>
       <div class="overflow-x-auto">
         <table class="w-full min-w-[640px] text-sm tabular-nums">
           <thead>
@@ -237,7 +237,7 @@ function Posting(props: { networks: NetworkSummary[] }) {
               <th class="py-2 pr-3 text-left font-normal">{t("Network")}</th>
               <th class="px-3 py-2 text-right font-normal">{t("Went out")}</th>
               <th class="px-3 py-2 text-right font-normal">{t("Failed")}</th>
-              <th class="px-3 py-2 text-right font-normal">{t("Turned down by plan limits")}</th>
+              <th class="px-3 py-2 text-right font-normal">{t("Turned down by limits")}</th>
               <th class="px-3 py-2 text-right font-normal">{t("Waiting")}</th>
               <th class="py-2 pl-3 text-right font-normal">{t("Status")}</th>
             </tr>

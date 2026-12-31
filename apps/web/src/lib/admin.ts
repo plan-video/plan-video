@@ -11,7 +11,7 @@ import { supabase } from "@/lib/supabase";
 
 export type UsageRow = { day: string; network: string; kind: string; calls: number; failed: number; limited: number; units: number };
 export type SeenLimit = { network: string; label: string; scope: string; used: number; limit: number; resetAt: string | null; seenAt: string };
-/** refused_day: of failed_day, the ones a plan limit turned down (absent from older publishers). */
+/** refused_day: of failed_day, the ones a plan limit or the network's file size limit turned down (absent from older publishers). */
 type Deliveries = { platform: string; sent_day: number; failed_day: number; refused_day?: number; sent_week: number; failed_week: number; waiting: number; overdue: number };
 
 export type AdminReport = {
@@ -194,7 +194,7 @@ export function networkHealth(network: NetworkSummary): Health {
   if (network.limited) return { level: "near", text: msg("Hitting limits") };
   if (network.failed) return { level: "near", text: msg("Some calls failed") };
   if (network.sent || network.waiting) return { level: "ok", text: msg("Working") };
-  if (network.refusedPosts) return { level: "idle", text: msg("Only plan limits") };
+  if (network.refusedPosts) return { level: "idle", text: msg("Only turned down") };
   return { level: "idle", text: msg("Quiet today") };
 }
 

@@ -120,10 +120,13 @@ function setup() {
   db.tables.post_deliveries.push(
     { platform: "x", state: "failed", error: "The free trial posts up to 5 X posts with a link, and they're used, so this one wasn't sent. Take the link out and post it again, or post it once the trial ends." },
     { platform: "x", state: "failed", error: "X couldn't process this file." },
+    { platform: "x", state: "failed", error: "That video is too large for X. It can be 1 GB." },
     { platform: "x", state: "sent", error: null },
+    { platform: "bluesky", state: "failed", error: "Bluesky takes videos up to 100 MB." },
+    { platform: "bluesky", state: "failed", error: "That file is too large for Bluesky." },
   );
   const rpc = db.rpc.bind(db);
-  const deliveries = [{ platform: "x", sent_day: 1, failed_day: 2 }, { platform: "youtube", sent_day: 1, failed_day: 0 }];
+  const deliveries = [{ platform: "x", sent_day: 1, failed_day: 3 }, { platform: "youtube", sent_day: 1, failed_day: 0 }, { platform: "bluesky", sent_day: 0, failed_day: 2 }];
   db.rpc = async (name, args) =>
     name === "admin_usage_report" ? { people: 3, deliveries, api_usage: [{ day: "2026-11-21", network: "x", kind: "post", calls: 5, failed: 0, limited: 0, units: 0 }] } : rpc(name, args);
   const usage = counter();
@@ -164,14 +167,17 @@ test("only admins get the report, which adds the calls not yet written", async (
   assert.equal(report.scans, null, "nor one without the scan report");
   assert.deepEqual(
     report.deliveries.map(({ platform, failed_day, refused_day }) => ({ platform, failed_day, refused_day })),
-    [{ platform: "x", failed_day: 2, refused_day: 1 }, { platform: "youtube", failed_day: 0, refused_day: 0 }],
-    "a plan limit turning a post down isn't the network failing",
+    [{ platform: "x", failed_day: 3, refused_day: 2 }, { platform: "youtube", failed_day: 0, refused_day: 0 }, { platform: "bluesky", failed_day: 2, refused_day: 1 }],
+    "a plan limit, or a file too large for the network, turning a post down isn't the network failing; Bluesky refusing a picture we shrank is",
   );
 });
 
-test("the alert check counts X's plan refusal out, so only its real failure is left", async () => {
+test("the alert check counts plan refusals and files too large out, so only real failures are left", async () => {
   const { admin } = setup();
-  assert.deepEqual(await admin.problems(), [{ key: "failing:x", text: "X: 1 post failed and 1 went out in 24 hours" }]);
+  assert.deepEqual(await admin.problems(), [
+    { key: "failing:x", text: "X: 1 post failed and 1 went out in 24 hours" },
+    { key: "failing:bluesky", text: "Bluesky: 1 post failed and 0 went out in 24 hours" },
+  ]);
 });
 
 test("reads Instagram's and Threads' own publishing limits for the busiest accounts, and keeps them a few minutes", async () => {
