@@ -422,7 +422,7 @@ export function createTracker({ gap = NEXT } = {}) {
   };
 }
 
-function correlation(a: ArrayLike<number>, b: ArrayLike<number>): number {
+export function correlation(a: ArrayLike<number>, b: ArrayLike<number>): number {
   const n = a.length;
   let ma = 0;
   let mb = 0;
@@ -446,7 +446,7 @@ function correlation(a: ArrayLike<number>, b: ArrayLike<number>): number {
 }
 
 /** Bilinear, so a scaled-down entry keeps its thin lines. */
-function resample(source: Rgba, left: number, top: number, width: number, height: number, outWidth: number, outHeight: number): Rgba {
+export function resample(source: Rgba, left: number, top: number, width: number, height: number, outWidth: number, outHeight: number): Rgba {
   const data = new Uint8ClampedArray(outWidth * outHeight * 4);
   const sx = width / outWidth;
   const sy = height / outHeight;
@@ -528,7 +528,7 @@ function whiteness(picture: Rgba, at: number): number {
 /** A picture's opaque pixels, ready to be compared with what is under them. */
 type ColorTemplate = { width: number; height: number; at: Int32Array; values: Float32Array; sum: number; squares: number };
 /** A shape's opacity over its whole box. */
-type ShapeTemplate = { width: number; height: number; alpha: Float32Array; sum: number; squares: number };
+export type ShapeTemplate = { width: number; height: number; alpha: Float32Array; sum: number; squares: number };
 
 export type PreparedArt = {
   killers: { name: string; template: ColorTemplate }[];
@@ -558,7 +558,7 @@ function colorTemplate(picture: Rgba): ColorTemplate {
   return { width: picture.width, height: picture.height, at: Int32Array.from(at), values: Float32Array.from(values), sum, squares };
 }
 
-function shapeTemplate(picture: Rgba): ShapeTemplate {
+export function shapeTemplate(picture: Rgba): ShapeTemplate {
   const alpha = new Float32Array(picture.width * picture.height);
   let sum = 0;
   let squares = 0;
@@ -607,7 +607,7 @@ function matchColor(picture: Rgba, template: ColorTemplate, ox: number, oy: numb
 }
 
 /** Correlation of the template's shape with the white in the picture, over the template's whole box. */
-function matchShape(white: Float32Array, width: number, height: number, template: ShapeTemplate, ox: number, oy: number): number {
+export function matchShape(white: Float32Array, width: number, height: number, template: ShapeTemplate, ox: number, oy: number): number {
   if (ox < 0 || oy < 0 || ox + template.width > width || oy + template.height > height) return -1;
   let sp = 0;
   let spp = 0;
@@ -967,7 +967,7 @@ export type FrameSource = {
 };
 
 /** Often enough to catch every entry, which stays up for seconds. */
-const STEP = 0.1;
+export const STEP = 0.1;
 /** How far before an entry was first caught to look for the frame it came in on. */
 const LOOKBACK = 1;
 /** And after: it was caught mid-arrival, and is followed back from where it looks settled. */
@@ -982,11 +982,11 @@ const ENTRY_LIFE = 5 - STEP / 2;
 const DARK = 0.3;
 
 /** The part of the video read for a clip that shows `start` to `end` of it, on a grid that lands on `start`. */
-function scanWindow(source: FrameSource, start: number, end: number): { from: number; to: number } {
+export function scanWindow(source: FrameSource, start: number, end: number): { from: number; to: number } {
   return { from: start - Math.floor(Math.min(LEAD, start) / STEP + 1e-6) * STEP, to: Math.min(source.duration, end + TAIL) };
 }
 
-function sampleTimes(from: number, to: number, step: number): number[] {
+export function sampleTimes(from: number, to: number, step: number): number[] {
   const times: number[] = [];
   for (let index = 0; from + index * step <= to + 1e-6; index++) times.push(from + index * step);
   return times;

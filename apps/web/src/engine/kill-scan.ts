@@ -4,10 +4,14 @@
 
 import { ALL_FORMATS, BlobSource, CanvasSink, Input, type InputVideoTrack } from 'mediabunny';
 
+import lettersUrl from '@/assets/cs2-letters.bin?url';
+import { placeCs2Kills, placeCs2Length, prepareCs2Art, watchCs2Feed, whoIsCs2, type Cs2FoundKill, type Cs2Prepared } from '@/lib/cs2-kill-read';
+import { CS2_EXTRAS, CS2_FLASH_ASSIST_URL, CS2_WEAPONS } from '@/lib/cs2-killfeed-assets';
+import { parseLetters } from '@/lib/cs2-name-read';
 import { killfeedUi, KILLFEED_AGENTS, KILLFEED_WEAPONS } from '@/lib/killfeed-assets';
 import {
 	BADGE, nameStrip, pickNames, placeKills, placeLength, prepareArt, ROW, scanLength, watchFeed, WEAPON, whoAmI,
-	type FoundKill, type FrameSource, type PreparedArt, type Rgba, type Sighting, type Watched,
+	type FoundKill, type FrameSource, type PreparedArt, type Rgba,
 } from '@/lib/kill-read';
 import { createNameReader } from '@/lib/name-ocr';
 import { pictureClips } from '@/lib/scene-audio';
@@ -23,9 +27,14 @@ export type SceneKill = FoundKill & {
 	victimName?: string;
 };
 
+export type SceneCs2Kill = Cs2FoundKill & {
+	/** Scene seconds. */
+	at: number;
+};
+
 /** The killfeed is in the frame's top right: a square across, under half way down. */
 const FEED_HEIGHT = 0.45;
-/** Valorant's interface is laid out for a 1080 tall screen. */
+/** Both games' interfaces are laid out for a 1080 tall screen. */
 const BASE_HEIGHT = 1080;
 
 let art: Promise<PreparedArt> | undefined;
@@ -67,6 +76,28 @@ function loadArt(): Promise<PreparedArt> {
 	})();
 	art.catch(() => (art = undefined));
 	return art;
+}
+
+let cs2Art: Promise<Cs2Prepared> | undefined;
+
+/** Read at a third of this. */
+const CS2_ART = 96;
+
+function loadCs2Art(): Promise<Cs2Prepared> {
+	cs2Art ??= (async () => {
+		const draw = async ({ id, url }: { id: string; url: string }) => ({ id, picture: await pixels(url, null, CS2_ART) });
+		const [weapons, marks, letters] = await Promise.all([
+			Promise.all(CS2_WEAPONS.map(draw)),
+			Promise.all([...CS2_EXTRAS, { id: 'flash', url: CS2_FLASH_ASSIST_URL }].map(draw)),
+			fetch(lettersUrl).then((response) => {
+				if (!response.ok) throw new Error(`Could not load ${lettersUrl}`);
+				return response.arrayBuffer();
+			}),
+		]);
+		return prepareCs2Art({ weapons, marks }, parseLetters(letters));
+	})();
+	cs2Art.catch(() => (cs2Art = undefined));
+	return cs2Art;
 }
 
 type Reader = FrameSource & { dispose: () => void };
@@ -165,10 +196,55 @@ export function findKillsInFile(file: Blob, from: number, to: number, onProgress
 	return readKills([{ file, asset: '', origin: 0, rate: 1, trimStart: from, trimEnd: to }], onProgress);
 }
 
+/** Your kills and deaths in the scene's videos, by reading CS2's killfeed in the top right. */
+export async function findCs2Kills(world: World, scene: Entity, onProgress?: (done: number) => void): Promise<SceneCs2Kill[] | null> {
+	const clips = await pictureClips(world, scene);
+	if (!clips.length) return null;
+	const prepared = await loadCs2Art();
+	const kills = await readFeeds(
+		clips,
+		{
+			watch: (reader, from, to, onFrame) => watchCs2Feed(reader, from, to, prepared, onFrame),
+			me: (seen) => whoIsCs2(seen.flatMap(({ sightings }) => sightings)),
+			placeLength: placeCs2Length,
+			place: placeCs2Kills,
+		},
+		onProgress,
+	);
+	onProgress?.(1);
+	return kills;
+}
+
 type KillSource = ClipTiming & { file: Blob; asset: string };
 
 async function readKills(clips: KillSource[], onProgress?: (done: number) => void): Promise<SceneKill[]> {
 	const prepared = await loadArt();
+	const kills = await readFeeds(
+		clips,
+		{
+			watch: (reader, from, to, onFrame) => watchFeed(reader, from, to, prepared, onFrame),
+			me: (seen) => whoAmI(seen.flatMap(({ sightings }) => sightings)),
+			placeLength,
+			place: placeKills,
+		},
+		onProgress,
+	);
+	const named = await readNames(kills, (done) => onProgress?.(WATCH_SHARE + PLACE_SHARE + done * (1 - WATCH_SHARE - PLACE_SHARE)));
+	onProgress?.(1);
+	return named;
+}
+
+/** How one game's feed is read. */
+type FeedReading<Seen, Found> = {
+	watch: (reader: Reader, from: number, to: number, onFrame: () => void) => Promise<Seen>;
+	/** Who you are, from all that was seen of one video. */
+	me: (seen: Seen[]) => string | undefined;
+	/** How many frames `place` reads. */
+	placeLength: (reader: Reader, seen: Seen, me: string | undefined) => number;
+	place: (reader: Reader, seen: Seen, me: string | undefined, onFrame: () => void) => Promise<Found[]>;
+};
+
+async function readFeeds<Seen, Found extends { time: number }>(clips: KillSource[], game: FeedReading<Seen, Found>, onProgress?: (done: number) => void): Promise<(Found & { at: number })[]> {
 	const opened = await Promise.allSettled(clips.map((clip) => openReader(clip.file)));
 	const readers = opened.map((result) => (result.status === 'fulfilled' ? result.value : null));
 	const failed = opened.find((result) => result.status === 'rejected');
@@ -179,31 +255,29 @@ async function readKills(clips: KillSource[], onProgress?: (done: number) => voi
 	try {
 		const total = clips.reduce((sum, clip, index) => sum + (readers[index] ? scanLength(readers[index], clip.trimStart, clip.trimEnd) : 0), 0);
 		let done = 0;
-		const watched: (Watched | null)[] = [];
+		const watched: (Seen | null)[] = [];
 		for (const [index, clip] of clips.entries()) {
 			const reader = readers[index];
-			watched.push(reader && (await watchFeed(reader, clip.trimStart, clip.trimEnd, prepared, () => onProgress?.((++done / total) * WATCH_SHARE))));
+			watched.push(reader && (await game.watch(reader, clip.trimStart, clip.trimEnd, () => onProgress?.((++done / total) * WATCH_SHARE))));
 		}
 
 		// Clips cut from one video show one player, who a short clip on its own may show too few entries to tell.
-		const sightings = new Map<string, Sighting[]>();
-		clips.forEach((clip, index) => sightings.set(clip.asset, [...(sightings.get(clip.asset) ?? []), ...(watched[index]?.sightings ?? [])]));
+		const byAsset = new Map<string, Seen[]>();
+		clips.forEach((clip, index) => byAsset.set(clip.asset, [...(byAsset.get(clip.asset) ?? []), ...(watched[index] ? [watched[index]] : [])]));
 
-		const me = clips.map((clip) => whoAmI(sightings.get(clip.asset)!));
-		const placing = clips.reduce((sum, _, index) => sum + (readers[index] && watched[index] ? placeLength(readers[index], watched[index], me[index]) : 0), 0);
+		const me = clips.map((clip) => game.me(byAsset.get(clip.asset)!));
+		const placing = clips.reduce((sum, _, index) => sum + (readers[index] && watched[index] ? game.placeLength(readers[index], watched[index], me[index]) : 0), 0);
 		let placed = 0;
-		const kills: SceneKill[] = [];
+		const kills: (Found & { at: number })[] = [];
 		for (const [index, clip] of clips.entries()) {
 			const reader = readers[index];
 			const seen = watched[index];
 			if (!reader || !seen) continue;
 			const scene = (media: number) => (clip.at ? clip.at(media) : clip.origin + media / (clip.rate || 1));
-			const found = await placeKills(reader, seen, me[index], () => onProgress?.(WATCH_SHARE + (++placed / placing) * PLACE_SHARE));
+			const found = await game.place(reader, seen, me[index], () => onProgress?.(WATCH_SHARE + (++placed / placing) * PLACE_SHARE));
 			for (const kill of found) kills.push({ ...kill, at: scene(kill.time) });
 		}
-		const named = await readNames(kills.sort((a, b) => a.at - b.at), (done) => onProgress?.(WATCH_SHARE + PLACE_SHARE + done * (1 - WATCH_SHARE - PLACE_SHARE)));
-		onProgress?.(1);
-		return named;
+		return kills.sort((a, b) => a.at - b.at);
 	} finally {
 		for (const reader of readers) reader?.dispose();
 	}

@@ -7,9 +7,7 @@ import { createStore } from "solid-js/store";
 import { toast } from "somoto";
 import ChevronDownIcon from "lucide-solid/icons/chevron-down";
 import { useWorld } from "@plan.video/koota-solid";
-import { getActiveEntity, isScene } from "@plan.video/runtime";
 
-import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import {
   AddButton,
@@ -25,7 +23,7 @@ import {
   WeaponGrid,
   WeaponTile,
 } from "./extension-ui";
-import { addLabel, createKillfeedFeed, EffectToggles, feedDrag, KillList, SampleKill } from "./killfeed-feed";
+import { addLabel, createKillfeedFeed, EffectToggles, feedDrag, FindKills, KillList, SampleKill } from "./killfeed-feed";
 import { PopoverTrigger } from "@/components/ui/popover";
 import {
   DEFAULT_PLACEMENT,
@@ -45,7 +43,6 @@ import {
   killfeedWeapons,
 } from "@/lib/killfeed-assets";
 import { plain, USUAL_NAME, type Feed } from "@/lib/killfeed-feed";
-import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 
 export const KILLFEED_DRAG_TYPE = "application/x-plan-killfeed";
@@ -180,7 +177,17 @@ export function KillfeedPanel() {
     <div class="flex min-h-0 flex-1 flex-col">
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="flex flex-col gap-5 px-3 pb-4 pt-3">
-          <FindKills />
+          <FindKills
+            find={findKills}
+            again={timed()}
+            noVideo={t("Add a Valorant clip first.")}
+            noKills={t("Kills are read from Valorant's killfeed in the top right of the video, so it has to show there.")}
+            onFound={(kills) => {
+              const me = ownName(feed);
+              feed.replace(kills.map((kill) => foundSpec(kill, me)));
+              setOpen(false);
+            }}
+          />
           <div class="flex flex-col gap-2">
             <Show when={!timed()}>
               <h3 class="text-xs text-muted-foreground">{t("Or make it yourself")}</h3>
@@ -215,11 +222,7 @@ export function KillfeedPanel() {
       </div>
 
       <AddButton
-        label={
-          timed()
-            ? t("{count, plural, one {Add # kill where it happens} other {Add # kills where they happen}}", { count: feed.entries().length })
-            : addLabel(feed)
-        }
+        label={addLabel(feed, timed())}
         busy={adding()}
         onClick={() => void add()}
       />
@@ -307,60 +310,6 @@ export function KillFields(props: { feed: Feed<FeedKill>; names?: () => NameShow
         </Row>
       </div>
     </KillEditing.Provider>
-  );
-}
-
-/** Reads the scene's video for your kills and deaths, and fills the feed with them. */
-function FindKills() {
-  const world = useWorld();
-  const [progress, setProgress] = createSignal<number | null>(null);
-
-  const find = async () => {
-    const scene = getActiveEntity(world);
-    if (!scene || !isScene(scene)) {
-      toast(t("No video to read"), { description: t("Add a Valorant clip first.") });
-      return;
-    }
-    setProgress(0);
-    try {
-      const kills = await findKills(world, scene, setProgress);
-      if (!kills) {
-        toast(t("No video to read"), { description: t("Add a Valorant clip first.") });
-        return;
-      }
-      if (!kills.length) {
-        toast(t("No kills found"), { description: t("Kills are read from Valorant's killfeed in the top right of the video, so it has to show there.") });
-        return;
-      }
-      const me = ownName(feed);
-      feed.replace(kills.map((kill) => foundSpec(kill, me)));
-      setOpen(false);
-      const deaths = kills.filter((kill) => kill.death).length;
-      const count = kills.length - deaths;
-      toast.success(
-        deaths
-          ? t("Found {count, plural, one {# kill} other {# kills}} and {deaths, plural, one {# death} other {# deaths}}", { count, deaths })
-          : t("{count, plural, one {Found # kill} other {Found # kills}}", { count }),
-        { description: t("Check the names, then add them where they happen.") },
-      );
-    } catch (error) {
-      toast.error(t("Could not read the video"), { description: (error as Error).message });
-    } finally {
-      setProgress(null);
-    }
-  };
-
-  return (
-    <Button variant={timed() ? "secondary" : "default"} class="h-8 w-full min-w-0 gap-1 disabled:opacity-90" disabled={progress() !== null} onClick={() => void find()}>
-      <Icon name={progress() === null ? "search" : "spinner-loader"} class={cx("-ml-1 size-5 shrink-0", progress() !== null && "animate-spin")} />
-      <span class="min-w-0 truncate tabular-nums">
-        {progress() !== null
-          ? t("Reading the video… {percent}%", { percent: Math.round((progress() ?? 0) * 100) })
-          : timed()
-            ? t("Detect kills again")
-            : t("Auto-detect kills")}
-      </span>
-    </Button>
   );
 }
 

@@ -26,6 +26,8 @@ export type Cs2KillfeedSpec = {
   flashAssist?: boolean;
   /** The game rings your own kills in red; others' have no ring. */
   mine?: boolean;
+  /** Your own death, which the game fills in red instead. */
+  death?: boolean;
 };
 
 export const DEFAULT_CS2_KILLFEED: Cs2KillfeedSpec = {
@@ -58,6 +60,7 @@ const RADIUS = 6;
 const CT = "#a2aed5";
 const T = "#f6d180";
 const BACKGROUND = "rgba(12, 12, 12, 0.7)";
+const DEATH_BACKGROUND = "rgba(140, 10, 18, 0.7)";
 const BORDER_COLOR = "rgb(181, 72, 57)";
 const PLUS = "rgba(255, 255, 255, 0.75)";
 
@@ -178,10 +181,10 @@ export async function renderCs2Killfeed(spec: Cs2KillfeedSpec, scale = 1, fixedW
   ctx.imageSmoothingQuality = "high";
 
   rounded(ctx, 0, 0, width, height, RADIUS * s);
-  ctx.fillStyle = BACKGROUND;
+  ctx.fillStyle = spec.death ? DEATH_BACKGROUND : BACKGROUND;
   ctx.fill();
 
-  if (spec.mine !== false) {
+  if (spec.mine !== false && !spec.death) {
     rounded(ctx, border / 2, border / 2, width - border, height - border, RADIUS * s - border / 2);
     ctx.lineWidth = border;
     ctx.strokeStyle = BORDER_COLOR;

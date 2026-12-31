@@ -4,11 +4,19 @@
 
 import { For, Show, createEffect, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 
+import { getActiveEntity, isScene } from "@plan.video/runtime";
+import { useWorld } from "@plan.video/koota-solid";
+import { toast } from "somoto";
+
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import type { KillfeedPlacement } from "@/engine/killfeed";
 import { createFeed, drawEvenFeed, MAX_FEED_ENTRIES, plain, type Feed } from "@/lib/killfeed-feed";
+import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { Row, Section, Toggle, ToggleGrid } from "./extension-ui";
+
+import type { Entity, World } from "koota";
 
 const SPACING = 1;
 
@@ -19,8 +27,9 @@ export function createKillfeedFeed<T extends object>(first: T): KillfeedFeed<T> 
   return { ...createFeed(first), spacing: () => SPACING };
 }
 
-export const addLabel = (feed: { entries: () => unknown[] }) => {
+export const addLabel = (feed: { entries: () => unknown[] }, timed = false) => {
   const count = feed.entries().length;
+  if (timed) return t("{count, plural, one {Add # kill where it happens} other {Add # kills where they happen}}", { count });
   return count > 1 ? t("{count, plural, one {Add # kill} other {Add # kills}}", { count }) : undefined;
 };
 
@@ -39,6 +48,66 @@ export function EffectToggles(props: { placement: KillfeedPlacement; onChange: (
         <Toggle label={t("Kill flash")} on={props.placement.flash} onChange={(on) => props.onChange("flash", on)} />
       </ToggleGrid>
     </Row>
+  );
+}
+
+/** Reads the scene's video for your kills and deaths, which `onFound` fills the feed with. */
+export function FindKills<T extends { death: boolean }>(props: {
+  find: (world: World, scene: Entity, onProgress: (done: number) => void) => Promise<T[] | null>;
+  /** Kills were found before. */
+  again: boolean;
+  /** What to do about there being no video, and about no kills showing in it. */
+  noVideo: string;
+  noKills: string;
+  onFound: (kills: T[]) => void;
+}) {
+  const world = useWorld();
+  const [progress, setProgress] = createSignal<number | null>(null);
+
+  const find = async () => {
+    const scene = getActiveEntity(world);
+    if (!scene || !isScene(scene)) {
+      toast(t("No video to read"), { description: props.noVideo });
+      return;
+    }
+    setProgress(0);
+    try {
+      const kills = await props.find(world, scene, setProgress);
+      if (!kills) {
+        toast(t("No video to read"), { description: props.noVideo });
+        return;
+      }
+      if (!kills.length) {
+        toast(t("No kills found"), { description: props.noKills });
+        return;
+      }
+      props.onFound(kills);
+      const deaths = kills.filter((kill) => kill.death).length;
+      const count = kills.length - deaths;
+      toast.success(
+        deaths
+          ? t("Found {count, plural, one {# kill} other {# kills}} and {deaths, plural, one {# death} other {# deaths}}", { count, deaths })
+          : t("{count, plural, one {Found # kill} other {Found # kills}}", { count }),
+        { description: t("Check the names, then add them where they happen.") },
+      );
+    } catch (error) {
+      toast.error(t("Could not read the video"), { description: (error as Error).message });
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  return (
+    <Button variant={props.again ? "secondary" : "default"} class="h-8 w-full min-w-0 gap-1 disabled:opacity-90" disabled={progress() !== null} onClick={() => void find()}>
+      <Icon name={progress() === null ? "search" : "spinner-loader"} class={cx("-ml-1 size-5 shrink-0", progress() !== null && "animate-spin")} />
+      <span class="min-w-0 truncate tabular-nums">
+        {progress() !== null
+          ? t("Reading the video… {percent}%", { percent: Math.round((progress() ?? 0) * 100) })
+          : props.again
+            ? t("Detect kills again")
+            : t("Auto-detect kills")}
+      </span>
+    </Button>
   );
 }
 

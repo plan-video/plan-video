@@ -139,11 +139,12 @@ export async function insertCs2Killfeed(world: World, spec: Cs2KillfeedSpec, opt
 
 export async function insertCs2Killfeeds(world: World, specs: Cs2KillfeedSpec[], options: InsertKillfeedOptions = {}): Promise<Entity[]> {
 	const drawn = await drawEvenFeed(specs, renderCs2Killfeed, USUAL_CS2_KILLFEED, PICTURE_SCALE, columnRatio(world, options, options.stackName ?? KILLFEED_NAME));
-	const pictures = drawn.map((picture, index) => ({ drawn: picture, fileName: cs2KillfeedFileName(specs[index]!) }));
+	const pictures = drawn.map((picture, index) => ({ drawn: picture, fileName: cs2KillfeedFileName(specs[index]!), flash: !specs[index]!.death }));
 	return commitKillfeeds(world, pictures, {
 		...options,
 		entryHeight: options.entryHeight ?? CS2_ENTRY_HEIGHT,
-		top: options.top ?? CS2_TOP,
+		// Down the middle, under the round timer and the players' pictures.
+		top: options.top ?? (options.centered ? TOP : CS2_TOP),
 	});
 }
 
