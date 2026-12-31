@@ -289,7 +289,7 @@ export async function videoStill(media: PostMedia, time: number): Promise<string
 export function summarizeMedia(items: readonly PostMedia[]): MediaSummary | null {
   const first = items[0];
   if (!first) return null;
-  if (first.kind === "video") return { kind: "video", duration: first.duration, width: first.width, height: first.height };
+  if (first.kind === "video") return { kind: "video", duration: first.duration, width: first.width, height: first.height, bytes: first.file.size };
   const mixedShapes = items.some((item) => !isAspect(item.width, item.height, first.width / first.height));
   return { kind: "images", count: items.length, width: first.width, height: first.height, mixedShapes };
 }

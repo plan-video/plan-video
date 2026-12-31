@@ -19,7 +19,7 @@ import { cx } from "@/lib/cva";
 import { intlLocale, t } from "@/lib/i18n";
 import type { LibraryFile } from "@/lib/library-files";
 import { mediaFile, type MediaItem } from "@/lib/media-library";
-import { SOCIAL_PLATFORMS, formatDuration, type PlatformId } from "@/lib/social";
+import { SOCIAL_PLATFORMS, formatDuration, tooLarge, type PlatformId } from "@/lib/social";
 import { formatBytes, videoProblems } from "@/lib/social-media";
 import { setVaultSignature, vaultSignature } from "@/lib/vault";
 
@@ -33,6 +33,7 @@ function fitsOf(item: MediaItem): Fit[] {
     const fit = (level: Fit["level"], note: string): Fit => ({ id: platform.id, name: platform.name, level, note });
     if (item.kind === "video") {
       if (item.duration > platform.maxVideoSeconds) return fit("error", t("Up to {duration}", { duration: formatDuration(platform.maxVideoSeconds) }));
+      if (tooLarge({ bytes: item.size }, platform.maxVideoBytes)) return fit("error", t("Up to {size} MB", { size: (platform.maxVideoBytes ?? 0) / (1024 * 1024) }));
       if (platform.vertical && aspect > 0.8) return fit("warning", t("Plays with bars"));
       return fit("ready", t("Ready"));
     }

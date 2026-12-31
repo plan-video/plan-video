@@ -152,7 +152,7 @@ describe("admin numbers", () => {
       ],
     });
     const health = Object.fromEntries(networkSummaries(day).map((network) => [network.id, networkHealth(network)]));
-    expect(health.x).toEqual({ level: "idle", text: "Only plan limits" });
+    expect(health.x).toEqual({ level: "idle", text: "Only turned down" });
     expect(health.youtube).toEqual({ level: "near", text: "Some failed" });
     expect(health.tiktok).toEqual({ level: "broken", text: "Failing" });
     expect(health.instagram).toEqual({ level: "broken", text: "Late" });

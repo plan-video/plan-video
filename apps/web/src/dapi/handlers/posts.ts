@@ -187,9 +187,9 @@ async function summarize(file: File, strict: boolean): Promise<{ kind: PostKind;
           break;
         }
       }
-      return { kind: "video", media: { kind: "video", duration, width, height } };
+      return { kind: "video", media: { kind: "video", duration, width, height, bytes: file.size } };
     } catch (error) {
-      if (!strict) return { kind: "video", media: { kind: "video", duration: 0, width: 0, height: 0 } };
+      if (!strict) return { kind: "video", media: { kind: "video", duration: 0, width: 0, height: 0, bytes: file.size } };
       throw new DapiError("invalid-input", `Could not read ${file.name}. Attach an mp4 or mov.`, { cause: error });
     } finally {
       source.dispose();

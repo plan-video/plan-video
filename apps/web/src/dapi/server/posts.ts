@@ -272,7 +272,7 @@ function fromLibrary(scope: AgentContext, media: string | readonly string[]): At
   const from = items.map((item) => `media/${item.id}`);
   if (first.kind === "video") {
     if (items.length > 1) throw new DapiError("invalid-input", "A post takes one video, or up to 35 pictures. Attach the video on its own.");
-    return { from, names, kind: "video", media: { kind: "video", duration: first.duration, width: first.width, height: first.height } };
+    return { from, names, kind: "video", media: { kind: "video", duration: first.duration, width: first.width, height: first.height, bytes: first.size } };
   }
   if (items.some((item) => item.kind === "video")) throw new DapiError("invalid-input", "A post takes one video, or up to 35 pictures, not both.");
   const mixedShapes = first.width > 0 && items.some((item) => !isAspect(item.width, item.height, first.width / first.height));

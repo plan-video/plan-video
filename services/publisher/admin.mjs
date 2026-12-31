@@ -36,14 +36,17 @@ export function withPending(rows, pending) {
   return [...merged.values()].sort((a, b) => String(a.day).localeCompare(String(b.day)));
 }
 
+/** The size limits networks/*.mjs check before sending. Not Bluesky's own "That file is too large", for a picture we should have shrunk. */
+const tooLargeFor = (error) => typeof error === "string" && /^(That video|That picture|A picture) is too large for |takes videos up to /.test(error);
+
 export function createAdmin({ db, usage, networks, health, passes, publishing, youtubeDailyUnits, youtubeDailyUploads, xCaps, youtubeShares, costs = [], machine = readMachine, hetzner = null, now = () => Date.now() }) {
   const allowed = async (userId) => !!(await db.selectOne("admins", { user_id: userId }, "user_id").catch(() => null));
 
-  // The same rows as the report's failed_day, so plan limits turning posts down can be told apart from a network failing.
+  // The same rows as the report's failed_day, so plan limits or a person's too-large file can be told apart from a network failing.
   const failures = () => db.select("post_deliveries", { state: "failed" }, "platform,error", `&attempts=gt.0&updated_at=gt.${new Date(now() - 24 * 60 * 60_000).toISOString()}`);
   const withRefused = (deliveries, failed) => {
     const refused = new Map();
-    for (const row of failed) if (refusedByPlan(row.error)) refused.set(row.platform, (refused.get(row.platform) ?? 0) + 1);
+    for (const row of failed) if (refusedByPlan(row.error) || tooLargeFor(row.error)) refused.set(row.platform, (refused.get(row.platform) ?? 0) + 1);
     return deliveries.map((row) => ({ ...row, refused_day: refused.get(row.platform) ?? 0 }));
   };
 

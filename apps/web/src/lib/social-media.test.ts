@@ -4,8 +4,34 @@
 
 import { describe, expect, it } from "vitest";
 
-import { captionShown, clipPlatforms, nameFillsCaption, xLength, type PlatformId } from "./social";
+import { captionShown, checkPost, clipPlatforms, nameFillsCaption, xLength, type PlatformId, type PostKind } from "./social";
 import { fileTitle, postableExport } from "./social-media";
+
+describe("checkPost's file sizes", () => {
+  const MB = 1024 * 1024;
+  const ALL: PlatformId[] = ["tiktok", "instagram", "youtube", "x", "facebook", "linkedin", "threads", "bluesky"];
+  const sizeErrors = (bytes: number | undefined, kind: PostKind = "video", platforms = ALL) =>
+    checkPost({
+      kind,
+      platforms,
+      caption: () => "",
+      title: () => "A title",
+      media: () => ({ kind: "video", duration: 30, width: 1080, height: 1920, bytes }),
+    })
+      .filter((issue) => issue.level === "error")
+      .map((issue) => `${issue.platform}: ${issue.message}`);
+
+  it("refuses a video before it goes out where the network would refuse it for its size", () => {
+    expect(sizeErrors(350 * MB)).toEqual(["tiktok: Videos can be up to 200 MB.", "instagram: Videos can be up to 300 MB.", "linkedin: Videos can be up to 200 MB.", "bluesky: Videos can be up to 100 MB."]);
+    expect(sizeErrors(100 * MB)).toEqual([]);
+    expect(sizeErrors(100 * MB + 1)).toEqual(["bluesky: Videos can be up to 100 MB."]);
+    expect(sizeErrors(undefined), "a size that isn't known is left to the publisher").toEqual([]);
+  });
+
+  it("holds an Instagram story to its own 100 MB", () => {
+    expect(sizeErrors(150 * MB, "story", ["instagram", "facebook"])).toEqual(["instagram: Story videos can be up to 100 MB."]);
+  });
+});
 
 describe("postableExport", () => {
   it("takes H.264 + AAC in MP4 or MOV, with or without sound", () => {

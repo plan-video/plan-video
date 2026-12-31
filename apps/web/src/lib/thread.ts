@@ -6,7 +6,7 @@
 // words-only comments on LinkedIn.
 
 import { intlLocale, msg, t } from "./i18n";
-import { captionLengthOn, formatDuration, socialPlatform, type MediaSummary, type PlatformId, type PostIssue } from "./social";
+import { captionLengthOn, formatDuration, socialPlatform, tooLarge, type MediaSummary, type PlatformId, type PostIssue } from "./social";
 
 export type ThreadReply = {
   id: string;
@@ -85,6 +85,8 @@ export function threadIssues(thread: readonly ThreadReply[], platforms: readonly
       const most = socialPlatform(id).maxVideoSeconds;
       if (carries.kind === "video" && carries.duration > most) {
         add("error", t("Follow-up {number}'s video is over {network}'s {duration}.", { number, network: socialPlatform(id).name, duration: formatDuration(most) }));
+      } else if (carries.kind === "video" && tooLarge(carries, socialPlatform(id).maxVideoBytes)) {
+        add("error", t("Follow-up {number}'s video is over {network}'s {size} MB.", { number, network: socialPlatform(id).name, size: (socialPlatform(id).maxVideoBytes ?? 0) / (1024 * 1024) }));
       }
     }
   });
