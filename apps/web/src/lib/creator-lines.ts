@@ -14,14 +14,18 @@ export const freeLines = (): string[] => [
   t("{count} minutes of captions a month", { count: FREE.captionHours * 60 }),
   t("{count} posts a month, not on Twitter (X)", { count: FREE_POSTS_PER_MONTH }),
   t("{count} social accounts", { count: FREE.accounts }),
-  t("5 GB storage"),
+  t("{count} GB storage", { count: STORAGE_GB.free }),
 ];
 
-export const creatorLines = (plan: Plan): string[] => [
+/** X_POSTS_BY_LEVEL in services/publisher/plans.mjs and QUOTAS in services/storage/server.mjs must match. */
+const X_POSTS: Record<Plan["id"], number> = { free: 0, creator: 150, pro: 400, agency: 800 };
+const STORAGE_GB: Record<Plan["id"], number> = { free: 5, creator: 50, pro: 150, agency: 250 };
+
+export const creatorLines = (plan: Plan, accounts = plan.accounts): string[] => [
   t(STUDIOS),
   t("Video editor, 4K with no watermark"),
   t("{count} hours of captions a month", { count: plan.captionHours }),
-  t("Unlimited posts, 150 a month to Twitter (X)"),
-  t("{count} social accounts and your whole team", { count: plan.accounts }),
-  t("50 GB storage"),
+  t("Unlimited posts, {count} a month to Twitter (X)", { count: X_POSTS[plan.id] }),
+  t("{count} social accounts and your whole team", { count: accounts }),
+  t("{count} GB storage", { count: STORAGE_GB[plan.id] }),
 ];

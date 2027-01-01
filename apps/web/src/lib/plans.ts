@@ -64,8 +64,6 @@ export { accountsLimit, setAccountsLimit };
 
 export const YEARLY_PERCENT = "20%";
 
-export const YEARLY_SAVING = msg("(-20% off)");
-
 export type Currency = "usd" | "eur" | "inr";
 
 /** Europe's time zones, Cyprus's and the Atlantic islands that belong to European countries. */
@@ -270,12 +268,6 @@ export function trialNote(plan: Plan, billing: Billing, accounts?: number): stri
 
 /** When a free trial started today first charges. */
 export const trialChargeDate = () => new Intl.DateTimeFormat(intlLocale(), { month: "short", day: "numeric" }).format(Date.now() + TRIAL_DAYS * 86_400_000);
-
-/** What starting a free trial today charges, and when the first charge comes. */
-export function trialCharge(plan: Plan, billing: Billing, accounts?: number): string {
-  const first = planPrice(plan, billing, accounts) * (billing === "yearly" ? 12 : 1);
-  return t("{free} today, {price} on {date}. Cancel anytime.", { free: formatPrice(0), price: formatPrice(first), date: trialChargeDate() });
-}
 
 /** What a free trial holds back, said wherever the trial is offered. */
 export function trialLimits(): string {

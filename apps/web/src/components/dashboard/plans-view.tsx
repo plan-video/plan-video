@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import Check from "lucide-solid/icons/check";
-import { For, Show, createEffect, createResource, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createResource, createSignal, on, type JSX } from "solid-js";
 import { toast } from "somoto";
 
 import { Segmented } from "@/components/publish/controls";
@@ -15,28 +15,82 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, startCheckout, type PaidPlan } from "@/lib/billing";
-import { creatorLines } from "@/lib/creator-lines";
+import { creatorLines, freeLines } from "@/lib/creator-lines";
 import { msg, t } from "@/lib/i18n";
-import { CREATOR, TRIAL_DAYS, YEARLY_SAVING, creatorWith, formatPrice, planOfLevel, planPrice, priceNote, trialCharge, trialFits, trialLimits, type Billing, type Plan } from "@/lib/plans";
+import { CREATOR, FREE, STREAM_STEPS, TRIAL_DAYS, YEARLY_PERCENT, creatorWith, formatPrice, planOfLevel, planPrice, priceNote, trialFits, trialLimits, trialNote, type Billing, type Plan } from "@/lib/plans";
 import { zonedFormat } from "@/lib/time-zone";
 
 const BILLING_OPTIONS: readonly { id: Billing; label: string; badge?: string }[] = [
   { id: "monthly", label: msg("Monthly") },
-  { id: "yearly", label: msg("Yearly"), badge: YEARLY_SAVING },
+  { id: "yearly", label: msg("Yearly"), badge: `-${YEARLY_PERCENT}` },
 ];
 
 const FULL_DATE = zonedFormat({ month: "long", day: "numeric", year: "numeric" });
 const DAY = zonedFormat({ month: "long", day: "numeric" });
 
+/** What the slider starts on for someone who has fewer. */
+const MORE_STREAMS = 50;
+
 type Choice = { plan: Plan; billing: Billing };
 
 const planNamed = (id: PaidPlan) => (id === "creator" ? CREATOR : planOfLevel(id === "pro" ? 3 : 4));
 
+type CardAction = { label: string; busy?: boolean; disabled?: boolean; primary?: boolean; onClick: () => void };
+
+/** One plan, `lit` when it's the one that stands out. Without an action, `state` says why there's nothing to press. */
+function PlanCard(props: { name: string; price: number; note: string; lit: boolean; loading: boolean; state: string; action?: CardAction; streams: string; lines: string[]; children?: JSX.Element }) {
+  return (
+    <section
+      aria-label={t(props.name)}
+      class="flex flex-col rounded-xl p-6 text-(--plane-text-primary) @5xl:p-7"
+      classList={{ "bg-(--plane-layer-2) inset-ring inset-ring-(--plane-border-strong)": props.lit, "bg-(--plane-layer-1)": !props.lit }}
+    >
+      <h2 class="text-[17px] leading-6 font-medium">{t(props.name)}</h2>
+      <p class="mt-5 flex flex-wrap items-baseline gap-x-2">
+        <span class="text-[48px] leading-none font-medium tracking-[-0.045em]">
+          <RollingPrice amount={props.price} />
+        </span>
+        <span class="text-[15px] text-(--plane-text-secondary)">{t("a month")}</span>
+      </p>
+      <p class="mt-3 text-[13px] leading-5 text-(--plane-text-secondary)">{props.note}</p>
+      <Show
+        when={!props.loading && props.action}
+        fallback={
+          <p
+            aria-busy={props.loading}
+            class="mt-6 grid h-10 place-items-center rounded-md bg-(--plane-layer-transparent-hover) px-3 text-[13px] font-medium text-(--plane-text-secondary)"
+            classList={{ "animate-pulse motion-reduce:animate-none": props.loading }}
+          >
+            {props.loading ? "" : props.state}
+          </p>
+        }
+      >
+        {(action) => (
+          <Button class="mt-6 h-10 w-full text-[13px]" variant={action().primary ? "default" : "secondary"} disabled={action().disabled} aria-busy={action().busy} onClick={() => action().onClick()}>
+            {action().label}
+          </Button>
+        )}
+      </Show>
+      <p class="mt-7 text-[15px] leading-6 font-medium tabular-nums">{props.streams}</p>
+      {props.children}
+      <ul class="mt-4 grid gap-y-3">
+        <For each={props.lines}>
+          {(line) => (
+            <li class="flex gap-2.5 text-[14px] leading-5 text-pretty text-(--plane-text-secondary)">
+              <Check class="mt-0.5 size-4 shrink-0 text-(--plane-text-tertiary)" />
+              {line}
+            </li>
+          )}
+        </For>
+      </ul>
+    </section>
+  );
+}
+
 export function DashboardPlansView() {
   const auth = useAuth();
   const [billing, setBilling] = createSignal<Billing>("monthly");
-  const [streams, setStreams] = createSignal(CREATOR.clipScans);
-  const plan = () => creatorWith(streams());
+  const [streams, setStreams] = createSignal(MORE_STREAMS);
   // The trial whose button was pressed, asked whether to start now instead.
   const [starting, setStarting] = createSignal<Choice>();
   // Which button is busy, so a second click doesn't start another checkout.
@@ -74,32 +128,65 @@ export function DashboardPlansView() {
   const currentName = () => t(ownPlan().name);
   const accountsFor = (plan: Plan) => (plan.extraAccounts ? plan.extraAccounts.included + (summary()?.extraAccounts ?? auth.extraAccounts()) : undefined);
 
-  createEffect(on(ownStreams, (own) => own && setStreams(creatorWith(own).clipScans)));
-  createEffect(on(currentBilling, (own) => own && onCreator() && setBilling(own)));
+  createEffect(on(ownStreams, (own) => own && own > CREATOR.clipScans && setStreams(creatorWith(own).clipScans)));
+  createEffect(on(currentBilling, (own) => own && setBilling(own)));
 
-  const sameStreams = () => streams() === ownStreams();
-  const isCurrent = () => sameStreams() && (!currentBilling() || billing() === currentBilling());
-  const downgrade = () => !!kept() || (onCreator() && (streams() < ownStreams()! || (sameStreams() && billing() === "monthly" && currentBilling() === "yearly")));
-  const starts = () => {
+  const choiceOf = (plan: Plan): Choice => ({ plan, billing: billing() });
+  const samePlan = (choice: Choice) => choice.plan.id === ownPlan().id && (choice.plan.id !== "creator" || choice.plan.clipScans === ownStreams());
+  const isCurrent = (choice: Choice) => samePlan(choice) && (!currentBilling() || choice.billing === currentBilling());
+  const downgrade = (choice: Choice) =>
+    samePlan(choice) ? choice.billing === "monthly" && currentBilling() === "yearly" : !!kept() || (onCreator() && choice.plan.clipScans < ownStreams()!);
+  const starts = (choice: Choice) => {
     const next = summary()?.scheduled;
-    return next?.plan === "creator" && next.billing === billing() && (next.streams ?? ownStreams()) === streams() ? next.at : undefined;
+    return next?.plan === choice.plan.id && next.billing === choice.billing && (next.plan !== "creator" || (next.streams ?? ownStreams()) === choice.plan.clipScans) ? next.at : undefined;
   };
-  const label = () => {
-    if (isCurrent()) return t("Current plan");
-    const at = starts();
-    if (at !== undefined) return t("Starts {date}", { date: DAY.format(at) });
+  const onTrial = (choice: Choice) => trialDays() > 0 && trialFits(choice.plan, choice.billing);
+  /** On a paid plan nothing is billed for, so there's no date a smaller plan could start on. */
+  const unbilled = () => auth.accessLevel() > 1 && !summary();
+
+  const stateOf = (choice: Choice) => {
+    if (isCurrent(choice)) return t("Current plan");
+    const at = starts(choice);
+    return at === undefined ? t("Included in {plan}", { plan: currentName() }) : t("Starts {date}", { date: DAY.format(at) });
+  };
+  const labelOf = (choice: Choice) => {
+    if (samePlan(choice)) return choice.billing === "yearly" ? t("Switch to yearly") : t("Switch to monthly");
+    const more = choice.plan.clipScans > CREATOR.clipScans;
+    if (onCreator() || (kept() && more)) return t("Switch to {count} streams", { count: choice.plan.clipScans });
     if (kept()) return t("Switch to {plan}", { plan: t(CREATOR.name) });
-    if (onCreator()) return !sameStreams() ? t("Switch to {count} streams", { count: streams() }) : billing() === "yearly" ? t("Switch to yearly") : t("Switch to monthly");
-    if (trialDays() > 0 && trialFits(plan(), billing())) return t("Start free trial");
-    return t("Upgrade to {plan}", { plan: t(CREATOR.name) });
+    if (onTrial(choice)) return t("Start free trial");
+    return more ? t("Upgrade") : t("Upgrade to {plan}", { plan: t(CREATOR.name) });
   };
-  const disabled = () => isCurrent() || starts() !== undefined || !!leaving() || (downgrade() && !renewal());
-  const note = () => (trialDays() > 0 && trialFits(plan(), billing()) ? trialCharge(plan(), billing()) : priceNote(plan(), billing()));
+  /** Billing answered, and has nothing for the plan they're on. */
+  const given = () => unbilled() && loaded() && !!account.latest;
+  const noteOf = (choice: Choice) => {
+    if (isCurrent(choice) && given()) return t("No active subscription");
+    return choice.plan !== FREE && onTrial(choice) ? trialNote(choice.plan, choice.billing) : priceNote(choice.plan, choice.billing, accountsFor(choice.plan));
+  };
   /** What they pay, which for a plan bought before the prices changed isn't what it costs now. */
-  const amount = () => {
-    const paid = isCurrent() ? summary() : undefined;
-    return paid?.amount ? paid.amount / 100 / (paid.billingPeriod === "year" ? 12 : 1) : planPrice(plan(), billing());
+  const amountOf = (choice: Choice) => {
+    if (isCurrent(choice) && given()) return 0;
+    const paid = isCurrent(choice) ? summary() : undefined;
+    return paid?.amount ? paid.amount / 100 / (paid.billingPeriod === "year" ? 12 : 1) : planPrice(choice.plan, choice.billing, accountsFor(choice.plan));
   };
+
+  /** The parts of a card for a plan they can pick or already have. */
+  const card = (id: string, plan: Plan, primary: boolean) => {
+    const choice = choiceOf(plan);
+    const fixed = isCurrent(choice) || starts(choice) !== undefined || (unbilled() && downgrade(choice));
+    return {
+      price: amountOf(choice),
+      note: noteOf(choice),
+      loading: !loaded(),
+      state: stateOf(choice),
+      action: fixed ? undefined : { label: labelOf(choice), busy: leaving() === id, disabled: !!leaving(), primary: primary && !downgrade(choice), onClick: () => choose(id, choice) },
+    };
+  };
+  const toFree = (): CardAction | undefined =>
+    summary() && !summary()!.cancelAtPeriodEnd ? { label: t("Downgrade to Free"), busy: leaving() === "free", disabled: !!leaving(), onClick: cancel } : undefined;
+  const cancel = () => void go("free", () => openBillingPortal("cancel"));
+  const more = () => creatorWith(streams());
+  const moreIsOwn = () => onCreator() && ownStreams()! > CREATOR.clipScans;
 
   const go = async (id: string, run: () => Promise<unknown>) => {
     if (leaving()) return;
@@ -121,21 +208,14 @@ export function DashboardPlansView() {
     setConfirmOpen(true);
   };
 
-  const choose = () => {
-    const choice = { plan: plan(), billing: billing() };
-    if (trialEnd() || downgrade()) return ask(choice, false);
-    if (trialDays() > 0 && trialFits(choice.plan, choice.billing)) return setStarting(choice);
-    void go("creator", () => checkout(choice));
+  const choose = (id: string, choice: Choice) => {
+    if (trialEnd() || downgrade(choice)) return ask(choice, false);
+    // Stripe's confirm page moves one line only, so Agency with extra accounts is charged and confirmed here.
+    if (samePlan(choice) && (summary()?.extraAccounts ?? 0) > 0) return ask(choice, true);
+    if (onTrial(choice)) return setStarting(choice);
+    void go(id, () => checkout(choice));
   };
 
-  /** Stripe's confirm page moves one line only, so Agency with extra accounts is charged and confirmed here. */
-  const goYearly = (plan: Plan) => {
-    const choice: Choice = { plan, billing: "yearly" };
-    if (trialEnd() || (summary()?.extraAccounts ?? 0) > 0) return ask(choice, true);
-    void go("yearly", () => checkout(choice));
-  };
-
-  const samePlan = (choice: Choice) => choice.plan.id === summary()?.plan && (choice.plan.id !== "creator" || choice.plan.clipScans === ownStreams());
   const switched = (choice: Choice) =>
     samePlan(choice)
       ? choice.billing === "yearly"
@@ -189,10 +269,10 @@ export function DashboardPlansView() {
   };
 
   return (
-    <div class="@container mx-auto flex w-full max-w-[1040px] flex-col gap-4">
+    <div class="@container mx-auto flex w-full max-w-[1180px] flex-col gap-4">
       <Show when={pending()}>
         {(line) => (
-          <span class="text-xs text-muted-foreground">
+          <p class="text-center text-[13px] leading-5 text-balance text-muted-foreground">
             {line().text}
             <Show when={line().keep}>
               {(keepLabel) => (
@@ -204,79 +284,60 @@ export function DashboardPlansView() {
                 </>
               )}
             </Show>
-          </span>
+          </p>
         )}
       </Show>
       <Show when={!pending() && billing() === "monthly" && comeback()}>
         {(offer) => (
-          <span class="text-xs text-muted-foreground">
+          <p class="text-center text-[13px] leading-5 text-balance text-muted-foreground">
             <span class="font-medium text-foreground">{t("{percent}% off your first month", { percent: offer().percent })}</span>{" "}
             {t("comes off at checkout, until {date}.", { date: DAY.format(offer().until) })}
-          </span>
+          </p>
         )}
       </Show>
 
-      <Show when={kept()}>
-        {(own) => (
-          <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl bg-(--plane-layer-1) px-6 py-4">
-            <div class="min-w-0">
-              <p class="text-[15px] leading-6 font-medium text-(--plane-text-primary)">{t("You're on {plan}", { plan: t(own().name) })}</p>
-              <p class="text-[13px] leading-5 text-pretty text-(--plane-text-secondary)">{t("It's yours for as long as you like, with everything in it.")}</p>
-            </div>
-            <Show when={currentBilling() === "monthly" && !summary()?.scheduled}>
-              <Button variant="secondary" disabled={!!leaving()} aria-busy={leaving() === "yearly"} onClick={() => goYearly(own())}>
-                {t("Switch to yearly")}
-              </Button>
-            </Show>
-          </div>
-        )}
-      </Show>
+      <Segmented label={t("Billing")} options={BILLING_OPTIONS} value={billing()} onChange={setBilling} class="mx-auto mb-2 w-fit [&>button]:h-8 [&>button]:px-4 [&>button]:text-[13px]" />
 
-      <section class="rounded-xl bg-(--plane-layer-1) p-6 text-(--plane-text-primary) @3xl:p-9">
-        <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <h2 class="text-[17px] leading-6 font-medium">{t(CREATOR.name)}</h2>
-          <Segmented label={t("Billing")} options={BILLING_OPTIONS} value={billing()} onChange={setBilling} class="w-fit" />
-        </div>
-        <div class="mt-5 grid gap-x-16 gap-y-9 @3xl:grid-cols-2">
-          <div>
-            <p class="flex flex-wrap items-baseline gap-x-2">
-              <span class="text-[56px] leading-none font-medium tracking-[-0.045em]">
-                <RollingPrice amount={amount()} />
-              </span>
-              <span class="text-[15px] text-(--plane-text-secondary)">{t("a month")}</span>
-            </p>
-            <p class="mt-3 text-[14px] leading-5 text-(--plane-text-secondary)">{note()}</p>
-            <p class="mt-8 text-[15px] leading-6 font-medium tabular-nums">{t("{count} streams a month", { count: streams() })}</p>
-            <StreamsSlider streams={streams()} billing={billing()} onChange={setStreams} class="mt-3" />
-            <Button
-              class="mt-7 h-11 w-full text-[14px]"
-              classList={{ "animate-pulse motion-reduce:animate-none": !loaded() }}
-              disabled={disabled() || !loaded()}
-              aria-busy={!loaded() || leaving() === "creator"}
-              onClick={choose}
-            >
-              {label()}
-            </Button>
-          </div>
-          <ul class="grid content-start gap-y-3.5 @3xl:pt-2">
-            <For each={creatorLines(plan())}>
-              {(line) => (
-                <li class="flex gap-3 text-[15px] leading-6">
-                  <Check class="mt-1 size-4 shrink-0 text-(--plane-text-tertiary)" />
-                  {line}
-                </li>
-              )}
-            </For>
-          </ul>
-        </div>
-      </section>
+      <div class="mx-auto grid w-full gap-4 @max-3xl:max-w-[520px] @3xl:grid-cols-3">
+        <Show
+          when={kept()}
+          fallback={
+            <PlanCard
+              name={FREE.name}
+              price={0}
+              note={priceNote(FREE, billing())}
+              lit={false}
+              loading={!loaded()}
+              state={auth.accessLevel() > 1 ? (summary() ? t("Starts {date}", { date: DAY.format(renewal()!) }) : t("Included in {plan}", { plan: currentName() })) : t("Current plan")}
+              action={toFree()}
+              streams={t("{count} stream to try", { count: FREE.clipScans })}
+              lines={freeLines()}
+            />
+          }
+        >
+          {(own) => <PlanCard name={own().name} {...card("own", own(), true)} lit streams={t("{count} streams in each studio", { count: own().clipScans })} lines={creatorLines(own(), accountsFor(own()))} />}
+        </Show>
+        <PlanCard name={CREATOR.name} {...card("creator", CREATOR, true)} lit={!kept() && !moreIsOwn()} streams={t("{count} streams a month", { count: CREATOR.clipScans })} lines={creatorLines(CREATOR)} />
+        <PlanCard
+          name={msg("More streams")}
+          {...card("more", more(), onCreator())}
+          lit={moreIsOwn()}
+          streams={t("{count} streams a month", { count: streams() })}
+          lines={[t("Everything in Creator"), t("Shared by both studios"), t("Change or cancel any time")]}
+        >
+          <StreamsSlider streams={streams()} billing={billing()} onChange={setStreams} steps={STREAM_STEPS.slice(1)} marks class="mt-5 mb-2" />
+        </PlanCard>
+      </div>
 
-      <p class="pt-1 text-center text-xs leading-5 text-balance text-muted-foreground">
+      <p class="mx-auto max-w-[640px] pt-1 text-center text-xs leading-5 text-balance text-muted-foreground">
         <Show when={auth.accessLevel() > 1} fallback={trialDays() > 0 ? trialLimits() : t("Cancel anytime.")}>
-          <Show when={!summary()?.cancelAtPeriodEnd}>
-            <button type="button" class="hover:text-foreground hover:underline focus-ring disabled:opacity-50" disabled={!!leaving() || !summary()} onClick={() => void go("free", () => openBillingPortal("cancel"))}>
-              {t("Downgrade to Free")}
-            </button>
+          <Show when={kept()}>
+            {t("Your {plan} plan stays as it is for as long as you keep it.", { plan: currentName() })}{" "}
+            <Show when={toFree()}>
+              <button type="button" class="text-foreground hover:underline focus-ring disabled:opacity-50" disabled={!!leaving()} onClick={cancel}>
+                {t("Downgrade to Free")}
+              </button>
+            </Show>
           </Show>
         </Show>
       </p>

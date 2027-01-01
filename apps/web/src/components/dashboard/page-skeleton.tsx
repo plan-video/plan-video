@@ -206,25 +206,20 @@ export function PageSkeleton(props: { kind: SkeletonKind; head?: () => JSX.Eleme
           </div>
         </Match>
         <Match when={props.kind === "billing"}>
-          <div class="@container flex flex-col gap-6 px-6 pt-6">
-            <div class="flex flex-col gap-1">
-              <div class="flex h-7 items-center">
-                <Bar class="h-5 w-24" />
-              </div>
-              <div class="flex h-5 items-center">
-                <Bar class="h-3 w-72" />
-              </div>
-            </div>
-            <div class="flex flex-col gap-4">
-              <Bar class="h-7 w-44" />
-              <div class="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-4">
-                <For each={times(4)}>
+          <div class="px-6 pt-6">
+            <div class="@container mx-auto flex max-w-[1180px] flex-col gap-4">
+              <Bar class="mx-auto mb-2 h-9 w-56" />
+              <div class="mx-auto grid w-full gap-4 @max-3xl:max-w-[520px] @3xl:grid-cols-3">
+                <For each={times(3)}>
                   {() => (
-                    <div class="flex flex-col rounded-xl border border-(--plane-border-subtle) p-1.5">
-                      <Bar class="h-58 w-full rounded-lg" />
-                      <div class="flex flex-col gap-4 px-4 pt-5 pb-4">
-                        <Bar class="h-2.5 w-28" />
-                        <For each={times(8)}>{(line) => <Bar class={line % 2 ? "h-3 w-1/2" : "h-3 w-3/4"} />}</For>
+                    <div class="flex flex-col rounded-xl bg-(--plane-layer-1) p-6 @5xl:p-7">
+                      <Bar class="my-1 h-4 w-20" />
+                      <Bar class="mt-5 h-12 w-28" />
+                      <Bar class="mt-4 h-3 w-36" />
+                      <Bar class="mt-7 h-10 w-full" />
+                      <Bar class="mt-8 h-4 w-32" />
+                      <div class="mt-5 flex flex-col gap-5">
+                        <For each={times(6)}>{(line) => <Bar class={line % 2 ? "h-3 w-1/2" : "h-3 w-3/4"} />}</For>
                       </div>
                     </div>
                   )}
