@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import Check from "lucide-solid/icons/check";
 import { For, Show, createEffect, createResource, createSignal, on } from "solid-js";
 import { toast } from "somoto";
 
@@ -15,7 +16,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, startCheckout, type PaidPlan } from "@/lib/billing";
-import { creatorLimits, creatorLines } from "@/lib/creator-lines";
+import { creatorLines } from "@/lib/creator-lines";
 import { msg, rich, t } from "@/lib/i18n";
 import { CREATOR, TRIAL_DAYS, YEARLY_SAVING, creatorWith, formatPrice, planOfLevel, planPrice, priceNote, trialCharge, trialFits, trialLimits, type Billing, type Plan } from "@/lib/plans";
 import { zonedFormat } from "@/lib/time-zone";
@@ -241,23 +242,14 @@ export function DashboardPlansView() {
           <h2 class="text-[15px] leading-6 font-medium">{t(CREATOR.name)}</h2>
           <Segmented label={t("Billing")} options={BILLING_OPTIONS} value={billing()} onChange={setBilling} class="w-fit" />
         </div>
-        <div class="mt-7 grid items-center gap-x-10 gap-y-7 @3xl:grid-cols-[minmax(0,1fr)_auto] @3xl:pr-[3%]">
-          <div>
-            <p class="flex flex-wrap items-baseline gap-x-2.5">
-              <span class="text-[80px] leading-[0.94] font-medium tracking-[-0.055em] @3xl:text-[112px]">
-                <RollingPrice amount={amount()} />
-              </span>
-              <span class="text-[17px] text-(--plane-text-tertiary)">{t("a month")}</span>
-            </p>
-            <p class="mt-4 text-[14px] leading-5 text-(--plane-text-secondary)">{note()}</p>
-          </div>
-          <ul class="grid gap-2.5 text-[15px] leading-6 text-(--plane-text-secondary)">
-            <For each={creatorLines(plan())}>
-              {(line) => <li>{rich(line.title, { ...line.values, b: (words: string) => <span class="font-medium text-(--plane-text-primary)">{words}</span> })}</li>}
-            </For>
-          </ul>
-        </div>
-        <div class={`mt-9 h-auto! max-sm:flex-col max-sm:items-stretch max-sm:rounded-[28px] ${PILL_BOX}`}>
+        <p class="mt-6 flex flex-wrap items-baseline gap-x-2.5">
+          <span class="text-[72px] leading-[0.94] font-medium tracking-[-0.055em] @3xl:text-[88px]">
+            <RollingPrice amount={amount()} />
+          </span>
+          <span class="text-[17px] text-(--plane-text-tertiary)">{t("a month")}</span>
+        </p>
+        <p class="mt-3 text-[14px] leading-5 text-(--plane-text-secondary)">{note()}</p>
+        <div class={`mt-7 h-auto! max-sm:flex-col max-sm:items-stretch max-sm:rounded-[28px] ${PILL_BOX}`}>
           <div class="min-w-0 flex-1">
             <StreamsSlider
               streams={streams()}
@@ -279,10 +271,22 @@ export function DashboardPlansView() {
             {label()}
           </button>
         </div>
+        <ul class="mt-8 grid gap-x-8 gap-y-4 border-t border-(--plane-text-primary)/8 pt-8 @xl:grid-flow-col @xl:grid-cols-2 @xl:grid-rows-[repeat(5,auto)]">
+          <For each={creatorLines(plan())}>
+            {(line) => (
+              <li class="flex gap-3">
+                <Check class="mt-1 size-4 shrink-0" />
+                <span class="min-w-0 text-[15px] leading-6">
+                  {rich(line.title, { ...line.values, b: (words: string) => <span class="font-medium">{words}</span> })}
+                  <span class="block text-[13px] leading-5 text-(--plane-text-secondary)">{t(line.note, line.values)}</span>
+                </span>
+              </li>
+            )}
+          </For>
+        </ul>
       </section>
 
-      <p class="pt-1 text-center text-xs leading-5 text-balance text-muted-foreground">{creatorLimits()}</p>
-      <p class="-mt-3 text-center text-xs leading-5 text-balance text-muted-foreground">
+      <p class="pt-1 text-center text-xs leading-5 text-balance text-muted-foreground">
         <Show when={auth.accessLevel() > 1} fallback={trialDays() > 0 ? trialLimits() : t("Cancel anytime.")}>
           <Show when={!summary()?.cancelAtPeriodEnd}>
             <button type="button" class="hover:text-foreground hover:underline focus-ring disabled:opacity-50" disabled={!!leaving() || !summary()} onClick={() => void go("free", () => openBillingPortal("cancel"))}>
