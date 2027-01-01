@@ -5741,7 +5741,6 @@
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo.": "{date} tarihine kadar ayda {current} yayının var. Sonra {count} olur, {price}/ay.",
   "a month": "/ay",
   "Your own caption and hook styles": "Kendi altyazı ve kanca stillerin",
-  "Plugs on Bluesky and X": "Bluesky ve X'te tanıtımlar",
   "Links for your clients": "Müşterilerin için bağlantılar",
   "Clip Studio and VOD Studio": "Clip Studio ve VOD Studio",
   "{count} minutes of captions a month": "Ayda {count} dakika altyazı",

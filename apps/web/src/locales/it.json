@@ -5741,7 +5741,6 @@
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo.": "Mantieni {current} dirette al mese fino al {date}. Poi saranno {count}, a {price}/mese.",
   "a month": "al mese",
   "Your own caption and hook styles": "I tuoi stili per sottotitoli e hook",
-  "Plugs on Bluesky and X": "Automazioni su Bluesky e X",
   "Links for your clients": "Link per i tuoi clienti",
   "Clip Studio and VOD Studio": "Clip Studio e VOD Studio",
   "{count} minutes of captions a month": "{count} minuti di sottotitoli al mese",

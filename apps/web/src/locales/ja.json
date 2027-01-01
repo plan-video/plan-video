@@ -5741,7 +5741,6 @@
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo.": "{date}までは月{current}本の配信のままです。その後は月{count}本、{price}/月になります。",
   "a month": "/月",
   "Your own caption and hook styles": "自分で作る字幕とフックのスタイル",
-  "Plugs on Bluesky and X": "BlueskyとXでの宣伝リプライ",
   "Links for your clients": "クライアント用リンク",
   "Clip Studio and VOD Studio": "Clip StudioとVOD Studio",
   "{count} minutes of captions a month": "字幕は月{count}分",

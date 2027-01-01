@@ -5741,7 +5741,6 @@
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo.": "在 {date} 之前，你仍有每月 {current} 场直播。之后为 {count} 场，{price}/月。",
   "a month": "/月",
   "Your own caption and hook styles": "自定义字幕和钩子样式",
-  "Plugs on Bluesky and X": "Bluesky 和 X 引流",
   "Links for your clients": "给客户用的链接",
   "Clip Studio and VOD Studio": "Clip Studio 和 VOD Studio",
   "{count} minutes of captions a month": "每月 {count} 分钟字幕",

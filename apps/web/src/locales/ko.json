@@ -5741,7 +5741,6 @@
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo.": "{date}까지는 한 달에 방송 {current}개를 그대로 쓸 수 있습니다. 그다음에는 {count}개이며 {price}/월입니다.",
   "a month": "/월",
   "Your own caption and hook styles": "나만의 자막과 후크 스타일",
-  "Plugs on Bluesky and X": "Bluesky와 X 홍보 댓글",
   "Links for your clients": "고객용 링크",
   "Clip Studio and VOD Studio": "Clip Studio와 VOD Studio",
   "{count} minutes of captions a month": "매달 자막 {count}분",

@@ -5741,7 +5741,6 @@
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo.": "Je houdt {current} streams per maand tot {date}. Daarna zijn het er {count}, voor {price}/mnd.",
   "a month": "per maand",
   "Your own caption and hook styles": "Eigen stijlen voor ondertiteling en hooks",
-  "Plugs on Bluesky and X": "Plugs op Bluesky en X",
   "Links for your clients": "Links voor je klanten",
   "Clip Studio and VOD Studio": "Clip Studio en VOD Studio",
   "{count} minutes of captions a month": "{count} minuten ondertiteling per maand",
