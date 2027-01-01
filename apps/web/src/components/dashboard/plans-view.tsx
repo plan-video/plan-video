@@ -7,7 +7,6 @@ import { For, Show, createEffect, createResource, createSignal, on } from "solid
 import { toast } from "somoto";
 
 import { Segmented } from "@/components/publish/controls";
-import { PILL_BOX, PILL_BUTTON } from "@/components/vods/vod-title";
 import { showPurchaseSuccess } from "@/components/purchase-success";
 import { RollingPrice } from "@/components/rolling-price";
 import { StartChoiceDialog } from "@/components/start-choice-dialog";
@@ -17,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, startCheckout, type PaidPlan } from "@/lib/billing";
 import { creatorLines } from "@/lib/creator-lines";
-import { msg, rich, t } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 import { CREATOR, TRIAL_DAYS, YEARLY_SAVING, creatorWith, formatPrice, planOfLevel, planPrice, priceNote, trialCharge, trialFits, trialLimits, type Billing, type Plan } from "@/lib/plans";
 import { zonedFormat } from "@/lib/time-zone";
 
@@ -28,10 +27,6 @@ const BILLING_OPTIONS: readonly { id: Billing; label: string; badge?: string }[]
 
 const FULL_DATE = zonedFormat({ month: "long", day: "numeric", year: "numeric" });
 const DAY = zonedFormat({ month: "long", day: "numeric" });
-
-/** PILL_KNOB's surface, a step lighter so it stands out on the slider. */
-const KNOB =
-  "bg-[linear-gradient(#4a4b50,#36373c)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_1px_4px_rgb(0_0_0/0.4)] in-data-[dashboard-theme=light]:bg-[linear-gradient(#fff,#f6f6f7)] in-data-[dashboard-theme=light]:text-black/85 in-data-[dashboard-theme=light]:shadow-[inset_0_0_0_1px_rgb(20_22_28/0.1),0_1px_4px_rgb(20_22_28/0.14)]";
 
 type Choice = { plan: Plan; billing: Billing };
 
@@ -239,51 +234,41 @@ export function DashboardPlansView() {
 
       <section class="rounded-xl bg-(--plane-layer-1) p-6 text-(--plane-text-primary) @3xl:p-9">
         <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <h2 class="text-[15px] leading-6 font-medium">{t(CREATOR.name)}</h2>
+          <h2 class="text-[17px] leading-6 font-medium">{t(CREATOR.name)}</h2>
           <Segmented label={t("Billing")} options={BILLING_OPTIONS} value={billing()} onChange={setBilling} class="w-fit" />
         </div>
-        <p class="mt-6 flex flex-wrap items-baseline gap-x-2.5">
-          <span class="text-[72px] leading-[0.94] font-medium tracking-[-0.055em] @3xl:text-[88px]">
-            <RollingPrice amount={amount()} />
-          </span>
-          <span class="text-[17px] text-(--plane-text-tertiary)">{t("a month")}</span>
-        </p>
-        <p class="mt-3 text-[14px] leading-5 text-(--plane-text-secondary)">{note()}</p>
-        <div class={`mt-7 h-auto! max-sm:flex-col max-sm:items-stretch max-sm:rounded-[28px] ${PILL_BOX}`}>
-          <div class="min-w-0 flex-1">
-            <StreamsSlider
-              streams={streams()}
-              billing={billing()}
-              onChange={setStreams}
-              fill="bg-current/6"
-              knob={KNOB}
-              class="text-[14px] [--knob-wide:44px] [--knob:44px] sm:[--knob-wide:112px]"
-            />
+        <div class="mt-5 grid gap-x-16 gap-y-9 @3xl:grid-cols-2">
+          <div>
+            <p class="flex flex-wrap items-baseline gap-x-2">
+              <span class="text-[56px] leading-none font-medium tracking-[-0.045em]">
+                <RollingPrice amount={amount()} />
+              </span>
+              <span class="text-[15px] text-(--plane-text-secondary)">{t("a month")}</span>
+            </p>
+            <p class="mt-3 text-[14px] leading-5 text-(--plane-text-secondary)">{note()}</p>
+            <p class="mt-8 text-[15px] leading-6 font-medium tabular-nums">{t("{count} streams a month", { count: streams() })}</p>
+            <StreamsSlider streams={streams()} billing={billing()} onChange={setStreams} class="mt-3" />
+            <Button
+              class="mt-7 h-11 w-full text-[14px]"
+              classList={{ "animate-pulse motion-reduce:animate-none": !loaded() }}
+              disabled={disabled() || !loaded()}
+              aria-busy={!loaded() || leaving() === "creator"}
+              onClick={choose}
+            >
+              {label()}
+            </Button>
           </div>
-          <button
-            type="button"
-            class={`h-11! justify-center @3xl:min-w-44 ${PILL_BUTTON}`}
-            classList={{ "animate-pulse motion-reduce:animate-none": !loaded() }}
-            disabled={disabled() || !loaded()}
-            aria-busy={!loaded() || leaving() === "creator"}
-            onClick={choose}
-          >
-            {label()}
-          </button>
+          <ul class="grid content-start gap-y-3.5 @3xl:pt-2">
+            <For each={creatorLines(plan())}>
+              {(line) => (
+                <li class="flex gap-3 text-[15px] leading-6">
+                  <Check class="mt-1 size-4 shrink-0 text-(--plane-text-tertiary)" />
+                  {line}
+                </li>
+              )}
+            </For>
+          </ul>
         </div>
-        <ul class="mt-8 grid gap-x-8 gap-y-4 border-t border-(--plane-text-primary)/8 pt-8 @xl:grid-flow-col @xl:grid-cols-2 @xl:grid-rows-[repeat(5,auto)]">
-          <For each={creatorLines(plan())}>
-            {(line) => (
-              <li class="flex gap-3">
-                <Check class="mt-1 size-4 shrink-0" />
-                <span class="min-w-0 text-[15px] leading-6">
-                  {rich(line.title, { ...line.values, b: (words: string) => <span class="font-medium">{words}</span> })}
-                  <span class="block text-[13px] leading-5 text-(--plane-text-secondary)">{t(line.note, line.values)}</span>
-                </span>
-              </li>
-            )}
-          </For>
-        </ul>
       </section>
 
       <p class="pt-1 text-center text-xs leading-5 text-balance text-muted-foreground">
