@@ -4965,7 +4965,6 @@
   "15 social accounts": "15 comptes sociaux",
   "50 GB storage": "50 Go de stockage",
   "Bulk and CSV scheduling": "Programmation groupée et par CSV",
-  "4K video export": "Export vidéo 4K",
   "Templates and saved captions": "Modèles et légendes enregistrées",
   "Client preview links": "Liens d’aperçu client",
   "Client connect links": "Liens de connexion pour les clients",
@@ -5741,15 +5740,11 @@
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo, billed yearly.": "Vous gardez {current} streams par mois jusqu’au {date}. Ensuite, ce sera {count}, à {price}/mois, facturés à l’année.",
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo.": "Vous gardez {current} streams par mois jusqu’au {date}. Ensuite, ce sera {count}, à {price}/mois.",
   "<b>{count} streams</b> a month": "<b>{count} streams</b> par mois",
-  "For Clip Studio and VOD Studio": "Pour Clip Studio et VOD Studio",
-  "The whole video editor": "L’éditeur vidéo complet",
-  "No watermark, 4K downloads": "Sans filigrane, téléchargements en 4K",
   "<b>{count} hours</b> of captions a month": "<b>{count} heures</b> de sous-titres par mois",
-  "In the editor and on your clips": "Dans l’éditeur et sur vos clips",
   "<b>Unlimited posts</b> to {count} networks": "<b>Publications illimitées</b> sur {count} réseaux",
-  "150 a month to X": "150 par mois sur X",
   "<b>{count} accounts</b> and your whole team": "<b>{count} comptes</b> et toute votre équipe",
-  "More accounts are {price} a month each": "Chaque compte en plus coûte {price} par mois",
   "<b>50 GB</b> of storage": "<b>50 Go</b> de stockage",
-  "For your videos, clips and pictures": "Pour vos vidéos, clips et images"
+  "a month": "par mois",
+  "<b>The whole video editor</b> in 4K, no watermark": "<b>L’éditeur vidéo complet</b> en 4K, sans filigrane",
+  "Up to 150 posts a month to X. More accounts are {price} a month each.": "Jusqu’à 150 publications par mois sur X. Chaque compte en plus coûte {price} par mois."
 }

@@ -4965,7 +4965,6 @@
   "15 social accounts": "15 cuentas sociales",
   "50 GB storage": "50 GB de almacenamiento",
   "Bulk and CSV scheduling": "Programación masiva y por CSV",
-  "4K video export": "Exportación de video en 4K",
   "Templates and saved captions": "Plantillas y textos guardados",
   "Client preview links": "Enlaces de vista previa para clientes",
   "Client connect links": "Enlaces de conexión para clientes",
@@ -5741,15 +5740,11 @@
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo, billed yearly.": "Conservas {current} directos al mes hasta el {date}. Después son {count}, a {price}/mes, con pago anual.",
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo.": "Conservas {current} directos al mes hasta el {date}. Después son {count}, a {price}/mes.",
   "<b>{count} streams</b> a month": "<b>{count} directos</b> al mes",
-  "For Clip Studio and VOD Studio": "Para Clip Studio y VOD Studio",
-  "The whole video editor": "El editor de video completo",
-  "No watermark, 4K downloads": "Sin marca de agua, descargas en 4K",
   "<b>{count} hours</b> of captions a month": "<b>{count} horas</b> de subtítulos al mes",
-  "In the editor and on your clips": "En el editor y en tus clips",
   "<b>Unlimited posts</b> to {count} networks": "<b>Publicaciones ilimitadas</b> en {count} redes",
-  "150 a month to X": "150 al mes en X",
   "<b>{count} accounts</b> and your whole team": "<b>{count} cuentas</b> y todo tu equipo",
-  "More accounts are {price} a month each": "Cada cuenta más cuesta {price} al mes",
   "<b>50 GB</b> of storage": "<b>50 GB</b> de almacenamiento",
-  "For your videos, clips and pictures": "Para tus videos, clips e imágenes"
+  "a month": "al mes",
+  "<b>The whole video editor</b> in 4K, no watermark": "<b>El editor de video completo</b> en 4K, sin marca de agua",
+  "Up to 150 posts a month to X. More accounts are {price} a month each.": "Hasta 150 publicaciones al mes en X. Cada cuenta más cuesta {price} al mes."
 }

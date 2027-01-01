@@ -4965,7 +4965,6 @@
   "15 social accounts": "SNSアカウント15件",
   "50 GB storage": "50 GBのストレージ",
   "Bulk and CSV scheduling": "一括予約・CSVでの予約",
-  "4K video export": "4K動画書き出し",
   "Templates and saved captions": "テンプレートと保存したキャプション",
   "Client preview links": "クライアント向けプレビューリンク",
   "Client connect links": "クライアント用の接続リンク",
@@ -5741,15 +5740,11 @@
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo, billed yearly.": "{date}までは月{current}本の配信のままです。その後は月{count}本、{price}/月（年払い）になります。",
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo.": "{date}までは月{current}本の配信のままです。その後は月{count}本、{price}/月になります。",
   "<b>{count} streams</b> a month": "月<b>{count}本の配信</b>",
-  "For Clip Studio and VOD Studio": "Clip StudioとVOD Studioで使えます",
-  "The whole video editor": "動画エディターの全機能",
-  "No watermark, 4K downloads": "透かしなし、4Kダウンロード",
   "<b>{count} hours</b> of captions a month": "月<b>{count}時間</b>の字幕",
-  "In the editor and on your clips": "エディターでもクリップでも",
   "<b>Unlimited posts</b> to {count} networks": "{count}つのSNSに<b>無制限で投稿</b>",
-  "150 a month to X": "Xへは月150件",
   "<b>{count} accounts</b> and your whole team": "<b>{count}アカウント</b>とチーム全員",
-  "More accounts are {price} a month each": "追加は1アカウントにつき月{price}",
   "<b>50 GB</b> of storage": "<b>50 GB</b>のストレージ",
-  "For your videos, clips and pictures": "動画、クリップ、画像の保存に"
+  "a month": "/月",
+  "<b>The whole video editor</b> in 4K, no watermark": "<b>動画エディターの全機能</b>（4K、透かしなし）",
+  "Up to 150 posts a month to X. More accounts are {price} a month each.": "Xへの投稿は月150件まで。追加のアカウントは1つにつき月{price}です。"
 }

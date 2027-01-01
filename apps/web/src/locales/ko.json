@@ -4965,7 +4965,6 @@
   "15 social accounts": "소셜 계정 15개",
   "50 GB storage": "저장 공간 50 GB",
   "Bulk and CSV scheduling": "일괄 예약 및 CSV 예약",
-  "4K video export": "4K 동영상 내보내기",
   "Templates and saved captions": "템플릿과 저장한 캡션",
   "Client preview links": "클라이언트 미리보기 링크",
   "Client connect links": "클라이언트용 연결 링크",
@@ -5741,15 +5740,11 @@
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo, billed yearly.": "{date}까지는 한 달에 방송 {current}개를 그대로 쓸 수 있습니다. 그다음에는 {count}개이며 {price}/월, 연간 결제입니다.",
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo.": "{date}까지는 한 달에 방송 {current}개를 그대로 쓸 수 있습니다. 그다음에는 {count}개이며 {price}/월입니다.",
   "<b>{count} streams</b> a month": "매달 <b>방송 {count}개</b>",
-  "For Clip Studio and VOD Studio": "Clip Studio와 VOD Studio에서 사용",
-  "The whole video editor": "동영상 편집기 전체 기능",
-  "No watermark, 4K downloads": "워터마크 없음, 4K 다운로드",
   "<b>{count} hours</b> of captions a month": "매달 <b>자막 {count}시간</b>",
-  "In the editor and on your clips": "편집기와 클립에서 사용",
   "<b>Unlimited posts</b> to {count} networks": "플랫폼 {count}곳에 <b>무제한 게시</b>",
-  "150 a month to X": "X에는 매달 150개",
   "<b>{count} accounts</b> and your whole team": "<b>계정 {count}개</b>와 팀 전체",
-  "More accounts are {price} a month each": "계정을 추가하면 개당 월 {price}",
   "<b>50 GB</b> of storage": "<b>50GB</b> 저장 공간",
-  "For your videos, clips and pictures": "동영상, 클립, 사진 보관용"
+  "a month": "/월",
+  "<b>The whole video editor</b> in 4K, no watermark": "<b>동영상 편집기 전체 기능</b>, 4K, 워터마크 없음",
+  "Up to 150 posts a month to X. More accounts are {price} a month each.": "X에는 매달 최대 150개까지 게시할 수 있습니다. 계정을 추가하면 개당 월 {price}입니다."
 }

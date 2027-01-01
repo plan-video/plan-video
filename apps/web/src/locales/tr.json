@@ -4965,7 +4965,6 @@
   "15 social accounts": "15 sosyal hesap",
   "50 GB storage": "50 GB depolama",
   "Bulk and CSV scheduling": "Toplu ve CSV ile planlama",
-  "4K video export": "4K video dışa aktarma",
   "Templates and saved captions": "Şablonlar ve kayıtlı açıklamalar",
   "Client preview links": "Müşteri önizleme bağlantıları",
   "Client connect links": "Müşteriler için bağlantı linkleri",
@@ -5741,15 +5740,11 @@
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo, billed yearly.": "{date} tarihine kadar ayda {current} yayının var. Sonra {count} olur, {price}/ay, yıllık faturalandırılır.",
   "You keep {current} streams a month until {date}. Then it's {count}, at {price}/mo.": "{date} tarihine kadar ayda {current} yayının var. Sonra {count} olur, {price}/ay.",
   "<b>{count} streams</b> a month": "Ayda <b>{count} yayın</b>",
-  "For Clip Studio and VOD Studio": "Clip Studio ve VOD Studio için",
-  "The whole video editor": "Video düzenleyicinin tamamı",
-  "No watermark, 4K downloads": "Filigran yok, 4K indirme",
   "<b>{count} hours</b> of captions a month": "Ayda <b>{count} saat</b> altyazı",
-  "In the editor and on your clips": "Düzenleyicide ve kliplerinde",
   "<b>Unlimited posts</b> to {count} networks": "{count} ağda <b>sınırsız gönderi</b>",
-  "150 a month to X": "X'te ayda 150",
   "<b>{count} accounts</b> and your whole team": "<b>{count} hesap</b> ve tüm ekibin",
-  "More accounts are {price} a month each": "Her ek hesap ayda {price}",
   "<b>50 GB</b> of storage": "<b>50 GB</b> depolama",
-  "For your videos, clips and pictures": "Videoların, kliplerin ve görsellerin için"
+  "a month": "/ay",
+  "<b>The whole video editor</b> in 4K, no watermark": "<b>Video düzenleyicinin tamamı</b>, 4K ve filigransız",
+  "Up to 150 posts a month to X. More accounts are {price} a month each.": "X'te ayda en fazla 150 gönderi. Her ek hesap ayda {price}."
 }
