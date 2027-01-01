@@ -7,6 +7,7 @@
 import { EVERY_PART, SHORT_PARTS, type ShortPart, type ShortParts } from "@/lib/clip-short";
 import { editorCaptionStyle } from "@/lib/clip-studio";
 import { msg } from "@/lib/i18n";
+import { isSiteSound } from "@/lib/sound-fx";
 
 import type { CaptionTemplate } from "@/lib/caption-templates";
 import type { StylePicks } from "@/lib/short-choice";
@@ -25,7 +26,7 @@ export const SHORT_STYLES: readonly ShortStyle[] = [
   { id: "comic", label: msg("Comic"), picks: { captions: captions("classic", "comic"), title: "comic", titleMotion: "pop", opening: "cleanPunch" } },
   { id: "neon", label: msg("Neon"), picks: { captions: captions("focus", "neon"), title: "neon", titleColor: "#FFFFFF", titleMotion: "fade", opening: "swoosh", hit: "glow" } },
   { id: "movie", label: msg("Movie"), picks: { captions: captions("documentary"), title: "trailer", titleColor: "#FFFFFF", titleMotion: "fade", opening: "pushIn", grade: "film" }, off: ["shake", "zoom"] },
-  { id: "meme", label: msg("Meme"), picks: { captions: captions("meme"), title: "white-box", titleMotion: "pop", opening: "flash", killSound: "boom" } },
+  { id: "meme", label: msg("Meme"), picks: { captions: captions("meme"), title: "white-box", titleMotion: "pop", opening: "flash", killSound: isSiteSound("boom") ? "boom" : "impact" } },
 ];
 
 /** What a person wants whatever the style is. */
