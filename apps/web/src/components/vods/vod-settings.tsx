@@ -19,6 +19,7 @@ import { isSharedId } from "@/lib/workspaces";
 
 import { TemplateField } from "./template-field";
 import { YouTubeSelect } from "./vod-bits";
+import { AutoPublishSettings, PRIVACY } from "./vod-auto-publish";
 import { AutoScanSwitch } from "./vod-follow";
 import { VodCtx, latestOf, settingsOf, useVods } from "./vod-shared";
 import { ChannelSwitch, createVods } from "./vods-view";
@@ -28,11 +29,6 @@ const SPLITS = [
   { value: "category" as const, label: msg("By category") },
   { value: "hours" as const, label: msg("Every few hours") },
   { value: "manual" as const, label: msg("Myself") },
-];
-const PRIVACY = [
-  { value: "public" as const, label: msg("Public") },
-  { value: "unlisted" as const, label: msg("Unlisted") },
-  { value: "private" as const, label: msg("Private") },
 ];
 const WAITING = [
   { value: "cut" as const, label: msg("Cut it") },
@@ -176,6 +172,8 @@ function ChannelSettings() {
               />
             </DashboardDividedStack>
           </DashboardSurfaceSection>
+
+          <Show when={vods.channel()}>{(channel) => <AutoPublishSettings channel={channel()} />}</Show>
         </div>
       </div>
     </>

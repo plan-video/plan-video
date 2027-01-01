@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { LONGEST_PART } from "./vod-rules";
 import type { TwitchBroadcast, VodPart, VodStream } from "./vod-studio";
-import { countParts, labelLines, placedEdge, splitsAt, streamRows, videoAt } from "./vod-workspace";
+import { autoPublishNote, countParts, labelLines, placedEdge, splitsAt, streamRows, videoAt } from "./vod-workspace";
 
 const listed = (id: string, live = false) => ({ id, title: `Stream ${id}`, seconds: 3600, createdAt: null, live }) as TwitchBroadcast;
 const part = (vod: string, state: VodPart["state"] = "suggested") => ({ id: `${vod}-${state}`, vod, state, stream: { title: `Kept ${vod}` } }) as VodPart;
@@ -32,9 +32,9 @@ describe("streamRows", () => {
   });
 });
 
-it("counts a video that failed as one still to publish", () => {
-  const parts = [part("1"), part("1", "failed"), part("1", "waiting"), part("1", "cutting"), part("1", "done"), part("1", "dismissed"), part("2")];
-  expect(countParts("1", parts)).toEqual({ ready: 2, going: 2, sent: 1, dismissed: 1 });
+it("counts a video that failed as one still to publish, and one Auto-publish sends as on its way", () => {
+  const parts = [part("1"), part("1", "failed"), part("1", "waiting"), part("1", "cutting"), part("1", "done"), part("1", "dismissed"), part("2"), { ...part("1"), auto: true }];
+  expect(countParts("1", parts)).toEqual({ ready: 2, going: 3, sent: 1, dismissed: 1 });
 });
 
 describe("splitting", () => {
@@ -76,4 +76,20 @@ describe("placedEdge", () => {
 it("puts labels that would run into each other on lines of their own, and leaves out what doesn't fit", () => {
   const moments = [{ id: "c", start: 30 }, { id: "a", start: 0 }, { id: "b", start: 10 }, { id: "d", start: 100 }];
   expect(labelLines(moments, 50, 2).map(({ id, line }) => [id, line])).toEqual([["a", 0], ["b", 1], ["d", 0]]);
+});
+
+describe("autoPublishNote", () => {
+  const channel = { id: "c1", settings: {} };
+  const made = (id: string, state: VodPart["state"], more: Partial<VodPart>) => ({ id, channel_id: "c1", vod: id, state, auto: false, error: null, created_at: "2026-12-28T10:00:00Z", queued_at: null, stream: {}, ...more }) as VodPart;
+  const sent = made("s", "done", { auto: true, queued_at: "2026-12-28T12:00:00Z" });
+  const failed = (at: string) => made("f", "suggested", { error: "You've sent your free stream.", created_at: at });
+
+  it("says first what stops it, then a newer failure, then what waits, then what went last", () => {
+    expect(autoPublishNote({ id: "c1", settings: { split: "manual" } }, [failed("2026-12-29T00:00:00Z")], false).kind).toBe("manual");
+    expect(autoPublishNote(channel, [], false).kind).toBe("account");
+    expect(autoPublishNote(channel, [sent, failed("2026-12-29T00:00:00Z")], true)).toMatchObject({ kind: "failed", part: { id: "f" } });
+    expect(autoPublishNote(channel, [sent, failed("2026-12-27T00:00:00Z")], true)).toMatchObject({ kind: "sent", part: { id: "s" } });
+    expect(autoPublishNote(channel, [sent, made("w1", "suggested", { auto: true }), made("w2", "suggested", { auto: true })], true)).toEqual({ kind: "waiting", count: 2 });
+    expect(autoPublishNote(channel, [made("h", "done", {}), { ...sent, channel_id: "c2" }], true).kind).toBe("next");
+  });
 });

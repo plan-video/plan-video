@@ -25,17 +25,40 @@ export function streamRows(listed: readonly TwitchBroadcast[], parts: readonly V
   return [...rows.values()].sort((a, b) => Number(BigInt(b.vod) - BigInt(a.vod)));
 }
 
-/** A stream's videos: ready to send (`ready`), cut or waiting for it (`going`), with a post (`sent`), and not wanted (`dismissed`). */
-export function countParts(vod: string, parts: readonly Pick<VodPart, "vod" | "state">[]): { ready: number; going: number; sent: number; dismissed: number } {
+/** A stream's videos: ready to send (`ready`), cut or waiting for it or Auto-publish (`going`), with a post (`sent`), and not wanted (`dismissed`). */
+export function countParts(vod: string, parts: readonly (Pick<VodPart, "vod" | "state"> & { auto?: boolean })[]): { ready: number; going: number; sent: number; dismissed: number } {
   const count = { ready: 0, going: 0, sent: 0, dismissed: 0 };
   for (const part of parts) {
     if (part.vod !== vod) continue;
-    if (part.state === "suggested" || part.state === "failed") count.ready += 1;
-    else if (part.state === "waiting" || part.state === "cutting") count.going += 1;
+    if ((part.state === "suggested" && !part.auto) || part.state === "failed") count.ready += 1;
+    else if (part.state === "waiting" || part.state === "cutting" || part.state === "suggested") count.going += 1;
     else if (part.state === "done") count.sent += 1;
     else if (part.state === "dismissed") count.dismissed += 1;
   }
   return count;
+}
+
+/** What Auto-publish says under its settings: what stops it, what went wrong last, what's on its way, or what went last. */
+export type AutoPublishNote =
+  | { kind: "manual" | "account" | "next" }
+  | { kind: "failed"; part: VodPart }
+  | { kind: "waiting"; count: number }
+  | { kind: "sent"; part: VodPart };
+
+const sentAt = (part: VodPart) => Date.parse(part.queued_at ?? part.created_at) || 0;
+
+export function autoPublishNote(channel: { id: string; settings: { split?: string } }, parts: readonly VodPart[], hasAccount: boolean): AutoPublishNote {
+  if (channel.settings.split === "manual") return { kind: "manual" };
+  if (!hasAccount) return { kind: "account" };
+  const theirs = parts.filter((part) => part.channel_id === channel.id);
+  const latest = (list: VodPart[], at: (part: VodPart) => number) => list.sort((a, b) => at(b) - at(a))[0];
+  // A suggested part with an error is one Auto-publish couldn't send (see publish_vod_parts).
+  const failed = latest(theirs.filter((part) => part.state === "suggested" && !part.auto && part.error), (part) => Date.parse(part.created_at) || 0);
+  const sent = latest(theirs.filter((part) => part.auto && (part.state === "waiting" || part.state === "cutting" || part.state === "done")), sentAt);
+  if (failed && (!sent || (Date.parse(failed.created_at) || 0) > sentAt(sent))) return { kind: "failed", part: failed };
+  const waiting = theirs.filter((part) => part.auto && part.state === "suggested").length;
+  if (waiting) return { kind: "waiting", count: waiting };
+  return sent ? { kind: "sent", part: sent } : { kind: "next" };
 }
 
 /** The video a split at `at` is of: the open one when it's there, or else the shortest there. */

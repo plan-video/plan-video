@@ -52,6 +52,8 @@ export type VodSettings = {
   waiting?: "cut" | "keep";
   /** How chat looks on videos with chat on them (lib/vod-chat-draw.ts reads it, filling in what's missing). */
   chat?: Partial<ChatLook>;
+  /** Auto-publish's thumbnail, drawn by services/clips: a design's id (see designsOf), or null for YouTube's own. Unset until picked. */
+  autoThumbnail?: string | null;
 };
 
 /** vod_channels.settings may take 65,536 bytes as Postgres prints it; a little is left for what other tabs add. */
@@ -79,6 +81,8 @@ export type VodChannel = {
   twitch_name: string;
   twitch_picture: string | null;
   automatic: boolean;
+  /** Auto-publish: each stream that ends from now on goes to YouTube by itself, as this. Null while it's off. */
+  publish: VodPrivacy | null;
   settings: VodSettings;
   seen_vod: string | null;
   created_at: string;
@@ -108,6 +112,8 @@ export type VodPart = {
   state: PartState;
   /** The stream's chat drawn on the video (services/clips encodes it again for that). */
   chat: boolean;
+  /** Made by Auto-publish: while it's still suggested, it goes by itself once its stream is heard. */
+  auto: boolean;
   post: QueuedPost | null;
   post_id: string | null;
   bytes: number | null;
@@ -346,7 +352,7 @@ export async function addChannel(userId: string, workspace: string, login: strin
   return data as VodChannel;
 }
 
-export async function saveChannel(id: string, patch: { automatic?: boolean; settings?: VodSettings }): Promise<void> {
+export async function saveChannel(id: string, patch: { automatic?: boolean; publish?: VodPrivacy | null; settings?: VodSettings }): Promise<void> {
   const { error } = await db().from("vod_channels").update(patch).eq("id", id);
   if (error) failed(error);
 }

@@ -5754,5 +5754,21 @@
   "{count} stream to try": "{count} live para testar",
   "Unlimited posts, {count} a month to Twitter (X)": "Posts ilimitados, {count} por mês no Twitter (X)",
   "{count} GB storage": "{count} GB de armazenamento",
-  "Your {plan} plan stays as it is for as long as you keep it.": "Seu plano {plan} continua como está enquanto você o mantiver."
+  "Your {plan} plan stays as it is for as long as you keep it.": "Seu plano {plan} continua como está enquanto você o mantiver.",
+  "Auto-publish": "Publicação automática",
+  "Split each stream is set to Myself, so streams wait for you to cut them.": "“Dividir cada live” está em “Manualmente”, então as lives esperam você cortar.",
+  "Publishes once it's transcribed": "Publica quando for transcrita",
+  "Publishes when it ends": "Publica quando terminar",
+  "Couldn't publish by itself": "Não foi publicado sozinho",
+  "Auto-publish {name}": "Publicação automática de {name}",
+  "Goes up as": "Vai ao ar como",
+  "Publish every new stream by itself": "Publicar cada live nova sozinha",
+  "Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.": "Cada live que terminar a partir de agora vai para o YouTube sem você abrir o VOD Studio, com o título e a descrição acima. Cada uma conta como uma das lives do seu plano.",
+  "Pick the YouTube channel videos go to.": "Escolha o canal do YouTube para onde vão os vídeos.",
+  "“{title}” couldn't go up by itself: {reason} It's in the stream's videos, to publish yourself.": "“{title}” não foi ao ar sozinho: {reason} Ele está nos vídeos da live, para você publicar.",
+  "{count, plural, one {# video goes} other {# videos go}} up once the stream is transcribed.": "{count, plural, one {# vídeo vai} other {# vídeos vão}} ao ar quando a live for transcrita.",
+  "Next: {name}'s next stream, once it ends.": "Próxima: a próxima live de {name}, quando terminar.",
+  "Last: “{title}”, {day}": "Última: “{title}”, {day}",
+  "YouTube's own": "A do YouTube",
+  "Each new stream goes up on YouTube by itself, once it ends.": "Cada live nova vai para o YouTube sozinha, quando termina."
 }

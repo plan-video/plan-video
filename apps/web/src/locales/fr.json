@@ -5754,5 +5754,21 @@
   "{count} stream to try": "{count} stream à l’essai",
   "Unlimited posts, {count} a month to Twitter (X)": "Publications illimitées, {count} par mois sur Twitter (X)",
   "{count} GB storage": "{count} Go de stockage",
-  "Your {plan} plan stays as it is for as long as you keep it.": "Votre formule {plan} reste telle quelle tant que vous la gardez."
+  "Your {plan} plan stays as it is for as long as you keep it.": "Votre formule {plan} reste telle quelle tant que vous la gardez.",
+  "Auto-publish": "Publication auto",
+  "Split each stream is set to Myself, so streams wait for you to cut them.": "« Découper chaque stream » est sur « À la main », donc les streams attendent que vous les découpiez.",
+  "Publishes once it's transcribed": "Publié une fois transcrit",
+  "Publishes when it ends": "Publié dès qu’il se termine",
+  "Couldn't publish by itself": "N’a pas pu être publié automatiquement",
+  "Auto-publish {name}": "Publication auto de {name}",
+  "Goes up as": "Mise en ligne en",
+  "Publish every new stream by itself": "Publier chaque nouveau stream automatiquement",
+  "Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.": "Chaque stream qui se termine à partir de maintenant est mis en ligne sur YouTube sans que vous ouvriez VOD Studio, avec le titre et la description ci-dessus. Chacun compte comme un des streams de votre forfait.",
+  "Pick the YouTube channel videos go to.": "Choisissez la chaîne YouTube où vont les vidéos.",
+  "“{title}” couldn't go up by itself: {reason} It's in the stream's videos, to publish yourself.": "« {title} » n’a pas pu être mis en ligne automatiquement : {reason} Il est dans les vidéos du stream, à publier vous-même.",
+  "{count, plural, one {# video goes} other {# videos go}} up once the stream is transcribed.": "{count, plural, one {# vidéo sera mise} other {# vidéos seront mises}} en ligne une fois le stream transcrit.",
+  "Next: {name}'s next stream, once it ends.": "Ensuite : le prochain stream de {name}, dès qu’il se termine.",
+  "Last: “{title}”, {day}": "Dernier : « {title} », {day}",
+  "YouTube's own": "Celle de YouTube",
+  "Each new stream goes up on YouTube by itself, once it ends.": "Chaque nouveau stream est mis en ligne sur YouTube automatiquement, dès qu’il se termine."
 }

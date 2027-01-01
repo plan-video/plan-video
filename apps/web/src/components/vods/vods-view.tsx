@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from "@/compon
 import { useAuth } from "@/context/auth";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
+import { connectionsFor } from "@/lib/social-connections";
 import { quietTitle } from "@/lib/stream-clips";
 import {
   MOST_CHANNELS,
@@ -30,9 +31,10 @@ import {
   type VodChannel,
   type VodMoment,
   type VodPart,
+  type VodPrivacy,
   type VodStream,
 } from "@/lib/vod-studio";
-import { designName, designsOf } from "@/lib/vod-thumbnail";
+import { designIdOf, designName, designsOf, starterOf } from "@/lib/vod-thumbnail";
 import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 
 import { ChannelPicture } from "./vod-bits";
@@ -210,6 +212,22 @@ export function createVods() {
         throw error;
       }
       if (on) void takeNew();
+    },
+    async autoPublish(one, publish) {
+      // Sent by itself, a video needs a YouTube channel, so the first one connected is picked if none is yet.
+      const accounts = connectionsFor("youtube");
+      const account = publish && !accounts.some((found) => found.id === one.settings.account) ? accounts[0]?.id : undefined;
+      // The first time, its thumbnail is the design New post starts from, when the person has made one.
+      const thumbnail = publish && one.settings.autoThumbnail === undefined && designsOf(one.settings).length > 1 ? designIdOf(starterOf(one.settings)) : undefined;
+      const settings = { ...one.settings, ...(account ? { account } : {}), ...(thumbnail ? { autoThumbnail: thumbnail } : {}) };
+      const patch: { publish: VodPrivacy | null; settings?: VodChannel["settings"] } = { publish, ...(account || thumbnail ? { settings } : {}) };
+      update(one.id, patch);
+      try {
+        await saveChannel(one.id, patch);
+      } catch (error) {
+        update(one.id, { publish: one.publish, settings: one.settings });
+        throw error;
+      }
     },
     async remove(one) {
       if (!confirm(t("Remove {name} from VOD Studio? Videos already scheduled still go out.", { name: channelName(one) }))) return;

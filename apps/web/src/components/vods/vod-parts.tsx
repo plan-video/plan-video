@@ -48,10 +48,11 @@ export function statusOf(part: VodPart): { short: string; long: string; clock: b
     return { short: ahead ? when : status.label, long: [status.label, when].filter(Boolean).join(" · "), clock: ahead, failed };
   }
   const when = (part.state === "waiting" || part.state === "cutting" || (part.state === "done" && !part.cleared_at)) && part.post ? whenOf(part) : "";
+  const unsent = part.state === "suggested" && !part.auto && !!part.error;
   return {
-    short: part.state === "failed" ? t("Couldn't be cut") : part.state === "waiting" && when ? when : stateOf(part),
+    short: part.state === "failed" ? t("Couldn't be cut") : unsent ? t("Couldn't publish by itself") : part.state === "waiting" && when ? when : stateOf(part),
     long: [stateOf(part), when].filter(Boolean).join(" · "),
     clock: part.state === "waiting" && !!part.post?.at,
-    failed: part.state === "failed",
+    failed: part.state === "failed" || unsent,
   };
 }

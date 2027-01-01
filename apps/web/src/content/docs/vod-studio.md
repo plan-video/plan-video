@@ -16,12 +16,27 @@ VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut in
 
 ## Get every new stream ready by itself
 
-On **Streams**, press a streamer under the box, then the arrow beside their name, and turn on **Auto-scan**. From then on, each new stream of theirs is taken care of once it ends: it's split into videos, transcribed, and searched for [moments](#moments). It starts with their latest stream. Nothing goes to YouTube until you publish it.
+On **Streams**, press a streamer under the box, then the arrow beside their name, and turn on **Auto-scan**. From then on, each new stream of theirs is taken care of once it ends: it's split into videos, transcribed, and searched for [moments](#moments). It starts with their latest stream. Nothing goes to YouTube until you publish it, unless [Auto-publish](#publish-every-new-stream-by-itself) is on.
 
 - **Streams** shows everyone's streams together, newest first. To see only one streamer's, press them under the box. **Everyone** goes back.
 - It's off until you turn it on, for each streamer by themselves. It's also in **Settings → VOD Studio**. What's already in VOD Studio stays when you turn it off.
 - Each new stream counts as one of your plan's streams. Once they're used up, new streams are still split, but not transcribed.
 - Turn it off at any time. When you turn it on again, streams from more than three days ago are skipped, apart from the latest one.
+
+## Publish every new stream by itself
+
+Turn on **Auto-publish** and each stream of that streamer that ends from then on goes to YouTube by itself, with no need to open VOD Studio. It's in **Settings → VOD Studio**, under **Auto-publish**, and in the streamer's menu on **Streams** (press them, then the arrow beside their name), under **Auto-scan**. A stream is split as **Split each stream** says, and each video gets the title and description from the same page. Pick there:
+
+- **YouTube channel**: where the videos go.
+- **Goes up as**: **Public**, **Unlisted** or **Private**. **Unlisted** or **Private** lets you check a video on YouTube before you make it public there.
+- **Thumbnail**: one of your [thumbnail templates](#thumbnails), drawn for each video as New post draws it, or **YouTube's own**.
+
+Under them, Auto-publish says what went up last, or what's stopping it. A video goes up as soon as it's cut, usually within an hour of the stream ending. Turn the switch off to stop it.
+
+- With **Auto-scan** on too, a stream is transcribed first, so its waiting screen is cut (see [Waiting screen](#waiting-screen)). Until then, its videos say **Publishes once it's transcribed**: publish or dismiss one yourself to take it back.
+- Streams that ended before you turned it on aren't sent, nor is a stream you've already sent part of yourself. With **Split each stream** on **Myself**, streams wait for you instead.
+- A template that takes **you** from your camera uses the last stream you were cut out of, since finding you happens in your browser while VOD Studio is open.
+- Each stream counts as one of your plan's streams. A video that can't go, such as when they're used up, stays in its stream's **Videos** saying why, to publish yourself.
 
 ## Publish a stream
 
@@ -42,7 +57,7 @@ While a part waits to be cut, **Stop** takes it back. Once it's cut, it becomes 
 Streams are heard and parts are cut on plan.video's side, so you can leave VOD Studio or close plan.video. Anywhere in the dashboard, a note pops up when a stream is heard or a part is cut, with a dot on **VOD Studio** in the rail until you open it. Two things also come by email:
 
 - **A part that couldn't be cut**, since it won't go to YouTube at its time. It comes with the [failed posts](/docs/failed-posts) email a few minutes later, and not at all if you sent the part again by then. Turn it off with **Post problems** in **Settings → Emails**.
-- **A new stream to review**, once Auto-scan has been through a new stream and its videos are ready to publish: one email per stream. Turn it off with **New streams to review** in **Settings → Emails**.
+- **A new stream to review**, once Auto-scan has been through a new stream and its videos are ready to publish, or Auto-publish couldn't send them: one email per stream. Turn it off with **New streams to review** in **Settings → Emails**.
 
 ## Split and cut a stream
 

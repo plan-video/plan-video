@@ -23,6 +23,7 @@ import { fetchStreamers, twitchLogin } from "@/lib/twitch-clips";
 import { addChannel, showVodsOut, twitchChannelInfo, type VodChannel } from "@/lib/vod-studio";
 import { activeWorkspaceId } from "@/lib/workspaces";
 
+import { AutoPublishBox } from "./vod-auto-publish";
 import { ChannelPicture } from "./vod-bits";
 import { said } from "./vod-desk";
 import { DEFAULT_SETTINGS, channelName, useVods } from "./vod-shared";
@@ -475,6 +476,7 @@ function Streamer(props: StreamersProps & { channel: VodChannel; hidden: boolean
             </div>
             <p class="mt-1.5 text-xs leading-4 text-muted-foreground">{SCANS()}</p>
           </div>
+          <AutoPublishBox channel={props.channel} onConnect={then(() => setParams({ dashboard: "connections", channel: undefined, tab: undefined, stream: undefined, cut: undefined }))} />
           <div class="mt-1.5 flex flex-col">
             <Button variant="ghost" class={ROW} onClick={then(() => setParams({ dashboard: "vod-settings", channel: props.channel.id, tab: undefined, stream: undefined, cut: undefined }))}>
               <PlaneIcon name="preferences" class="size-4 text-muted-foreground" />
