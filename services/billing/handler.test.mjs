@@ -760,20 +760,3 @@ test("Creator buys more social accounts past its 15", async (t) => {
   assert.deepEqual(answer, { extraAccounts: 3 });
   assert.equal(sent.find((call) => call.method === "POST" && call.path === "/v1/subscription_items").body.get("quantity"), "3");
 });
-
-test("old Creators move to their new price once, and nobody else does", async () => {
-  const { moveFor } = await import("./scripts/move-creators.mjs");
-  const price = (key, cents) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}`, unit_amount: cents, currency: "eur", currency_options: { usd: {} } });
-  const prices = new Map([price("creator_monthly", 1500), price("creator_yearly", 14_400)].map((item) => [item.lookup_key, item]));
-  const retired = { id: "price_old", lookup_key: null, unit_amount: 1900, metadata: { plan: "creator" }, recurring: { interval: "month" } };
-  const on = (own, extra = {}) => ({ id: "sub_1", status: "active", currency: "usd", items: { data: [{ id: "si_1", price: own }] }, ...extra });
-  assert.deepEqual(moveFor(on(retired), prices), { move: { item: "si_1", price: "price_creator_monthly", from: 19, to: 15, billing: "monthly" } });
-  assert.ok(moveFor(on(retired, { status: "trialing" }), prices).move);
-  assert.equal(moveFor(on(prices.get("planvideo_creator_monthly")), prices), null);
-  assert.equal(moveFor(on(retired, { status: "canceled" }), prices), null);
-  assert.equal(moveFor(on(price("creator_50_monthly", 2900)), prices), null);
-  assert.equal(moveFor(on(price("pro_monthly", 3900)), prices), null);
-  assert.ok(moveFor(on(retired, { schedule: "sched_1" }), prices).skip);
-  assert.ok(moveFor(on(retired, { currency: "inr" }), prices).skip);
-  assert.ok(moveFor(on({ ...retired, unit_amount: 1200 }), prices).skip);
-});

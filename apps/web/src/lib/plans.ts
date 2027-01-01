@@ -131,7 +131,7 @@ export const PLANS: Plan[] = [
     name: msg("Creator"),
     text: msg("For creators who post every day."),
     get price() {
-      return local({ monthly: 15, yearly: 12 }, { monthly: 1599, yearly: 1299 });
+      return local({ monthly: 19, yearly: 15 }, { monthly: 1999, yearly: 1599 });
     },
     accounts: 15,
     captionHours: 10,

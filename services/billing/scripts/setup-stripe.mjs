@@ -24,11 +24,11 @@ const STREAMS = {
 
 /**
  * What a subscription can be for, a product each: Stripe's portal takes ten at most. Checkout sells only the ones with
- * streams; the others are for whoever bought them before, and scripts/move-creators.mjs puts old Creators on Creator's price here.
+ * streams; the others are for whoever bought them before, who keep their price.
  */
 const PLANS = [
   ...Object.entries(STREAMS).map(([streams, spec]) => ({ ...spec, name: `Creator, ${streams} streams a month`, about: { plan: "creator", streams }, lookup: (billing) => streamsKey(streams, billing) })),
-  { name: "Creator", monthly: 15, yearly: 12, rupees: { monthly: 1599, yearly: 1299 }, about: { plan: "creator" }, lookup: (billing) => lookupKey("creator", billing) },
+  { name: "Creator", monthly: 19, yearly: 15, rupees: { monthly: 1999, yearly: 1599 }, about: { plan: "creator" }, lookup: (billing) => lookupKey("creator", billing) },
   { name: "Pro", monthly: 39, yearly: 31, rupees: { monthly: 4199, yearly: 3299 }, about: { plan: "pro" }, lookup: (billing) => lookupKey("pro", billing) },
   { name: "Agency", monthly: 99, yearly: 79, rupees: { monthly: 10599, yearly: 8399 }, about: { plan: "agency" }, lookup: (billing) => lookupKey("agency", billing) },
 ];

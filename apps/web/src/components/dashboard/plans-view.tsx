@@ -130,7 +130,8 @@ export function DashboardPlansView() {
   /** Once billing has answered, so Creator as it's sold doesn't show as the older one while loading. */
   const onOldCreator = () => onCreator() && !!account.latest && !summary()?.streams;
   const creator = () => (onOldCreator() ? OLD_CREATOR : CREATOR);
-  const steps = () => STREAM_STEPS.filter((count) => count > creator().clipScans);
+  /** Past the 20 on Creator's card, or without the 30 that are less than an older Creator has in each studio. */
+  const steps = () => STREAM_STEPS.filter((count) => count !== creator().clipScans);
   const currentName = () => t(ownPlan().name);
   const extraAccounts = () => summary()?.extraAccounts ?? auth.extraAccounts();
   /** Extra accounts stay with the plan they were bought on. */
@@ -336,7 +337,7 @@ export function DashboardPlansView() {
           lines={creatorLines(creator(), accountsFor(creator()))}
         />
         <PlanCard
-          name={msg("More streams")}
+          name={onOldCreator() ? msg("Streams a month") : msg("More streams")}
           {...card("more", more(), onCreator())}
           lit={moreIsOwn()}
           streams={t("{count} streams a month", { count: streams() })}

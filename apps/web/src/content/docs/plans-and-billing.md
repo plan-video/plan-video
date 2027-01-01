@@ -84,12 +84,12 @@ If you move to Free, nothing you made goes away. Your templates and saved captio
 
 ## Plans from before
 
-Pro, Agency and the first Creator plan, with 30 streams in each studio, aren't sold any more. If you have one, you keep it with everything in it, for as long as you like:
+Pro, Agency and the first Creator plan, with 30 streams in each studio, aren't sold any more. If you have one, you keep it with everything in it, at the price you pay, for as long as you like:
 
 | | First Creator | Pro | Agency |
 | --- | --- | --- | --- |
-| Monthly | $15 | $39 | $99 |
-| Yearly, per month | $12 | $31 | $79 |
+| Monthly | $19 | $39 | $99 |
+| Yearly, per month | $15 | $31 | $79 |
 | Streams in each studio, a month | 30 | 100 | 200 |
 | Social accounts, then $1 each | 15 | 40 | 100 |
 | Storage | 50 GB | 150 GB | 250 GB |
@@ -98,7 +98,7 @@ Pro, Agency and the first Creator plan, with 30 streams in each studio, aren't s
 | YouTube uploads a day | 50 | 100 | 200 |
 | Posts to X a month | 150, 10 with links | 400, 25 with links | 800, 40 with links |
 
-The first Creator plan cost $19 a month. It goes down to $15 from your next bill, and you don't have to do anything. You can switch any of these between monthly and yearly in **Billing**. Once you switch to Creator as it's sold now, or your plan ends, you can't get the old one back.
+You can switch any of these between monthly and yearly in **Billing**. Once you switch to Creator as it's sold now, or your plan ends, you can't get the old one back.
 
 <Info>
 Questions about a charge? Email [hello@plan.video](mailto:hello@plan.video).
