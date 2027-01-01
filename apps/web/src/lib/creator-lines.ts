@@ -12,7 +12,7 @@ export const freeLines = (): string[] => [
   t(STUDIOS),
   t("Video editor, with a watermark"),
   t("{count} minutes of captions a month", { count: FREE.captionHours * 60 }),
-  t("{count} posts a month, not on X", { count: FREE_POSTS_PER_MONTH }),
+  t("{count} posts a month, not on Twitter (X)", { count: FREE_POSTS_PER_MONTH }),
   t("{count} social accounts", { count: FREE.accounts }),
   t("5 GB storage"),
 ];
@@ -21,7 +21,7 @@ export const creatorLines = (plan: Plan): string[] => [
   t(STUDIOS),
   t("Video editor, 4K with no watermark"),
   t("{count} hours of captions a month", { count: plan.captionHours }),
-  t("Unlimited posts, 150 a month to X"),
+  t("Unlimited posts, 150 a month to Twitter (X)"),
   t("{count} social accounts and your whole team", { count: plan.accounts }),
   t("50 GB storage"),
 ];

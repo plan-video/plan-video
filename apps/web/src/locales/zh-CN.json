@@ -5747,6 +5747,6 @@
   "{count} hours of captions a month": "每月 {count} 小时字幕",
   "{count} social accounts": "{count} 个社交账号",
   "{count} social accounts and your whole team": "{count} 个社交账号，整个团队都能用",
-  "Unlimited posts, 150 a month to X": "帖子不限量，X 每月 150 篇",
-  "{count} posts a month, not on X": "每月 {count} 篇帖子，不含 X"
+  "Unlimited posts, 150 a month to Twitter (X)": "帖子不限量，Twitter (X) 每月 150 篇",
+  "{count} posts a month, not on Twitter (X)": "每月 {count} 篇帖子，不含 Twitter (X)"
 }

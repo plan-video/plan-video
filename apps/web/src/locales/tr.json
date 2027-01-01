@@ -5747,6 +5747,6 @@
   "{count} hours of captions a month": "Ayda {count} saat altyazı",
   "{count} social accounts": "{count} sosyal medya hesabı",
   "{count} social accounts and your whole team": "{count} sosyal medya hesabı ve tüm ekibin",
-  "Unlimited posts, 150 a month to X": "Sınırsız gönderi, X'e ayda 150",
-  "{count} posts a month, not on X": "Ayda {count} gönderi, X hariç"
+  "Unlimited posts, 150 a month to Twitter (X)": "Sınırsız gönderi, Twitter'a (X) ayda 150",
+  "{count} posts a month, not on Twitter (X)": "Ayda {count} gönderi, Twitter (X) hariç"
 }

@@ -5747,6 +5747,6 @@
   "{count} hours of captions a month": "{count} heures de sous-titres par mois",
   "{count} social accounts": "{count} comptes sociaux",
   "{count} social accounts and your whole team": "{count} comptes sociaux et toute votre équipe",
-  "Unlimited posts, 150 a month to X": "Publications illimitées, 150 par mois sur X",
-  "{count} posts a month, not on X": "{count} publications par mois, sauf sur X"
+  "Unlimited posts, 150 a month to Twitter (X)": "Publications illimitées, 150 par mois sur Twitter (X)",
+  "{count} posts a month, not on Twitter (X)": "{count} publications par mois, sauf sur Twitter (X)"
 }

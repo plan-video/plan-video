@@ -5747,6 +5747,6 @@
   "{count} hours of captions a month": "매달 자막 {count}시간",
   "{count} social accounts": "소셜 계정 {count}개",
   "{count} social accounts and your whole team": "소셜 계정 {count}개와 팀 전체",
-  "Unlimited posts, 150 a month to X": "게시물 무제한, X는 매달 150개",
-  "{count} posts a month, not on X": "매달 게시물 {count}개, X 제외"
+  "Unlimited posts, 150 a month to Twitter (X)": "게시물 무제한, Twitter (X)는 매달 150개",
+  "{count} posts a month, not on Twitter (X)": "매달 게시물 {count}개, Twitter (X) 제외"
 }
