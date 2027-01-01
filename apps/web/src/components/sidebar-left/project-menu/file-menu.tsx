@@ -13,6 +13,7 @@ import {
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
 import { saveAsTemplate, templatesOn } from "@/components/editor/project-templates";
+import { useShort } from "@/components/editor/live-short";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { For, Show, createMemo } from "solid-js";
 import { toast } from "somoto";
@@ -88,6 +89,7 @@ export function useProjectActions() {
 
 export function FileMenu() {
   const { handleNewProject, handleDuplicateProject, handleDeleteProject, handleImportFromComputer } = useProjectActions();
+  const short = useShort();
   const world = useWorld();
 
   return (
@@ -98,6 +100,9 @@ export function FileMenu() {
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={handleDuplicateProject}>
           {t("Duplicate project")}
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={short.busy()} onSelect={() => (short.made() ? short.undo() : short.make())}>
+          {short.made() ? t("Undo auto-edit") : t("Auto-edit")}
         </DropdownMenuItem>
         <Show when={templatesOn}>
           <DropdownMenuItem onSelect={() => saveAsTemplate(world)}>

@@ -524,7 +524,14 @@ async function askScribe(env, audio, hints) {
     return { status: 502, error: "Couldn't reach the transcription service. Try again in a moment." };
   }
   const payload = await scribe.json().catch(() => null);
-  if (scribe.ok) return { segments: toTranscript(payload) };
+  if (scribe.ok) {
+    const segments = toTranscript(payload);
+    const guess = payload?.language_code;
+    if (segments.length || hints.language || hints.guessed || typeof guess !== "string" || !guess) return { segments };
+    // Too unsure of the language, as with a few shouts over a game, Scribe writes nothing. Told its own guess, it writes them.
+    const again = await askScribe(env, audio, { ...hints, language: guess, guessed: true });
+    return again.segments ? again : { segments };
+  }
   console.error(`transcribe: ElevenLabs answered ${scribe.status}: ${errorOf(payload) ?? "no detail"}`);
   if (refusedLanguage(hints.language, scribe.status)) return askScribe(env, audio, { ...hints, language: null });
   const quota = payload?.detail?.status === "quota_exceeded";

@@ -8,7 +8,7 @@ import { loadStyleFonts, paintSubtlePage, subtlePageAt, subtlePages, SUBTLE_STYL
 import type { SubtleFrame, SubtleStyleName } from "@plan.video/runtime";
 
 /** The style's own drawing on a tall frame as wide as the tile, its line at the tile's middle. */
-export function SubtleTemplateLook(props: { name: SubtleStyleName; words: string[]; wordSeconds: number; time: () => number }) {
+export function SubtleTemplateLook(props: { name: SubtleStyleName; words: string[]; wordSeconds: number; time: () => number; /** Over a picture, where it's the size it is in the video. */ bare?: boolean }) {
   let canvas!: HTMLCanvasElement;
   const [size, setSize] = createSignal({ width: 0, height: 0 });
   const [loaded, setLoaded] = createSignal(false);
@@ -19,7 +19,7 @@ export function SubtleTemplateLook(props: { name: SubtleStyleName; words: string
     const resize = new ResizeObserver(([entry]) => {
       if (entry) setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
     });
-    const seen = new IntersectionObserver(([entry]) => setVisible(entry?.isIntersecting ?? false));
+    const seen = new IntersectionObserver((entries) => setVisible(entries.at(-1)?.isIntersecting ?? false));
     resize.observe(canvas);
     seen.observe(canvas);
     onCleanup(() => {
@@ -52,8 +52,9 @@ export function SubtleTemplateLook(props: { name: SubtleStyleName; words: string
     const { width, height } = size();
     if (!width || !height) return;
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
+    const next = { width: Math.round(width * dpr), height: Math.round(height * dpr) };
+    // Set to the size it has, it would still be wiped.
+    if (canvas.width !== next.width || canvas.height !== next.height) Object.assign(canvas, next);
   });
 
   let drawn = "";
@@ -77,7 +78,7 @@ export function SubtleTemplateLook(props: { name: SubtleStyleName; words: string
     const st = style().style;
     const W = canvas.width;
     // A frame taller than a phone's, so the words fill the tile as the other tiles' do; wide styles still fit its width.
-    const f: SubtleFrame = { W, H: W * 2.8, fps: 30, wide: false, unit: 1 };
+    const f: SubtleFrame = { W, H: props.bare ? (W * 16) / 9 : W * 2.8, fps: 30, wide: false, unit: 1 };
     ctx.save();
     ctx.translate(0, canvas.height / 2 - (f.H * st.position.y) / 100);
     paintSubtlePage(ctx, style(), st, f, list[index]!, index, ms);

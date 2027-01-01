@@ -49,6 +49,7 @@ import { useLayout } from '@/context/layout';
 import { msg, t } from '@/lib/i18n';
 import { shortcutLabel } from '@/lib/keymap';
 import { cutClip } from './cut-clip';
+import { MakeShortButton } from './make-short';
 import { RecordVoiceButton } from './record-voice';
 import { setTimeFormat, TIME_FORMAT_OPTIONS, timeFormat, type TimeFormat } from './time-format';
 
@@ -126,7 +127,7 @@ export function TimelineBar() {
   };
 
   return (
-    <div class="@container shrink-0" style={{ height: `${TIMELINE_BAR_HEIGHT}px` }} data-tour="timeline">
+    <div class="@container shrink-0" style={{ height: `${TIMELINE_BAR_HEIGHT}px` }} data-tour="timeline" data-timeline-bar>
       <div class="flex h-full items-center gap-2 px-2 text-muted-foreground select-none" on:dblclick={handleDoubleClick}>
         <div class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
           <div class="shrink-0 [&_svg]:size-4!">
@@ -160,6 +161,8 @@ export function TimelineBar() {
             </DropdownMenuPortal>
           </DropdownMenu>
           <RecordVoiceButton />
+          <Separator orientation="vertical" class="mx-1.5 min-h-4" />
+          <MakeShortButton />
         </div>
 
         <div class="flex shrink-0 items-center gap-0.5">

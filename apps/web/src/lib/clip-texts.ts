@@ -16,7 +16,7 @@ import type { TextLookName } from "@plan.video/jsx";
 import type { HookVoice } from "@/lib/clip-sound-effects";
 import type { HookMotion, PostText, TextFont, TextGlow } from "@/lib/post-builder";
 
-export type TextMotion = Exclude<HookMotion, "drop"> | "none";
+export type TextMotion = Exclude<HookMotion, "drop">;
 export type TextAlign = "left" | "center" | "right";
 
 /**

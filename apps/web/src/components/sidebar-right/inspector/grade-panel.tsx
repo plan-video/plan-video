@@ -420,13 +420,13 @@ function GradeSlider(props: {
   );
 }
 
-function GradeTile(props: { label: string; values: GradeValues; asset?: ThumbnailAsset; selected: boolean; onClick(): void }) {
+export function GradeTile(props: { over?: boolean; label: string; values: GradeValues; asset?: ThumbnailAsset; selected: boolean; onClick(): void }) {
   const library = useLibrary();
   // Made once: PresetTile redraws on hover, and a new thumbnail is black until it loads.
   const picture = <GradePreview values={props.values} asset={props.asset} cache={library()?.cache} />;
 
   return (
-    <PresetTile label={props.label} title={props.label} aspect="4 / 3" selected={props.selected} onClick={() => props.onClick()}>
+    <PresetTile over={props.over} label={props.label} title={props.label} aspect="4 / 3" selected={props.selected} onClick={() => props.onClick()}>
       {() => picture}
     </PresetTile>
   );

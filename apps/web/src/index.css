@@ -90,6 +90,15 @@
   display: none;
 }
 
+/* Auto-edit works on the timeline and the preview; the rest steps back while it does. */
+[data-editor] :is(header, [data-tour='sidebar'], [data-tour='library']) {
+  transition: opacity 0.25s ease-out;
+}
+
+[data-live-short] [data-editor] :is(header, [data-tour='sidebar'], [data-tour='library']) {
+  opacity: 0.45;
+}
+
 /* @site:audience */
 
 @keyframes stash-play {

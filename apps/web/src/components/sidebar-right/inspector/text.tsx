@@ -219,7 +219,7 @@ export function TextPanel(props: TextPanelProps) {
           <GrowingTextArea
             value={chars()?.value ?? ''}
             maxRows={8}
-            onInput={(v) => editor.editText(entity(), v)}
+            onInput={(v) => editor.typeText(entity(), v)}
             focused={tool() === ToolType.TEXT_EDIT}
             onFocus={() => world.set(Tool, { value: ToolType.TEXT_EDIT })}
             onBlur={() => world.set(Tool, { value: ToolType.MOVE })}

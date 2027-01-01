@@ -6,17 +6,19 @@
 
 import { createEffect, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { TRANSITION_TYPES } from "@plan.video/reconciler";
-import { TransitionType, drawTransitionCut, posedDraw, transitionLook } from "@plan.video/runtime";
+import { TransitionType, drawTransitionCut, glowFilter, posedDraw, transitionLook } from "@plan.video/runtime";
 
 import { PresetTile, usePreviewClock, type PresetTileProps } from "@/components/ui/preset-tile";
 import { openingPose } from "@/engine/openings";
 import { transitionSeconds } from "@/engine/transitions";
+import { KILL_FLASH_SECONDS, visualPose } from "@/lib/clip-visual-effects";
 import { t } from "@/lib/i18n";
 import { drawEffect, type EffectTileId, type PartPainter } from "./effect-draw";
 
 import type { TransitionOption } from "@/components/sidebar-right/inspector/transition-types";
 import type { HookCamera } from "@/engine/hook-camera";
 import type { Shot, Shots } from "@/engine/own-shots";
+import type { KillHit } from "@/lib/clip-short";
 import type { TransitionPainter } from "@plan.video/runtime";
 import type { TransitionType as TransitionName } from "@plan.video/jsx";
 
@@ -66,7 +68,7 @@ function fillBox(ctx: Context, { picture, area }: Shot, box: { x: number; y: num
 
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 type Draw = (ctx: CanvasRenderingContext2D, width: number, height: number, draw: TransitionPainter["draw"], time: number | null, part: PartPainter) => void;
-type TileProps = { shots: Shots | null } & Pick<PresetTileProps, "selected" | "drag" | "onPoint" | "onClick">;
+type TileProps = { shots: Shots | null; aspect?: string } & Pick<PresetTileProps, "selected" | "drag" | "onPoint" | "onClick">;
 
 function ShotTile(props: TileProps & { label: string; title?: string; draw: Draw }) {
   let canvas!: HTMLCanvasElement;
@@ -102,7 +104,7 @@ function ShotTile(props: TileProps & { label: string; title?: string; draw: Draw
   return (
     <PresetTile
       over
-      aspect="1 / 1"
+      aspect={props.aspect ?? "1 / 1"}
       label={props.label}
       title={props.title}
       selected={props.selected}
@@ -172,6 +174,36 @@ export function OpeningTile(props: TileProps & { camera: HookCamera }) {
         const { scale, light, x, y, turn } = at < 0 ? poseAt(Infinity) : poseAt(at);
         const before = at >= 0 && at < (props.camera.opening?.rewind ?? 0);
         draw(before ? 1 : 0, { scale, brightness: light, dx: x * width, dy: y * height, rotate: (turn * Math.PI) / 180 });
+      }}
+    />
+  );
+}
+
+/** The video as it is, for going without. */
+export function PlainTile(props: TileProps & { label: string }) {
+  return <ShotTile {...props} draw={(_ctx, _width, _height, draw) => draw(0)} />;
+}
+
+const HIT_KINDS = { flash: "killFlash", glow: "killGlow", zoom: "killZoomIn" } as const;
+const HIT_LENGTH = 1.2;
+/** How far into it its tile rests. */
+const HIT_RESTS = { flash: 0.05, glow: 0.14, zoom: 0.16 };
+
+/** What a kill does to the picture as it lands. */
+export function KillHitTile(props: TileProps & { hit: KillHit; label: string }) {
+  return (
+    <ShotTile
+      {...props}
+      draw={(ctx, width, height, draw, time) => {
+        const at = time === null ? HIT_RESTS[props.hit] : time - FROM;
+        const pose = at >= 0 && at < HIT_LENGTH ? visualPose([{ kind: HIT_KINDS[props.hit], strength: "medium", start: 0, end: props.hit === "flash" ? KILL_FLASH_SECONDS : HIT_LENGTH }], at) : null;
+        const { hit, veil = 0 } = pose ?? {};
+        // The glow is measured on the whole frame, which the tile shows smaller.
+        const scale = width / 400;
+        draw(0, hit ? { scale: hit.scale, brightness: hit.light, blur: hit.soft * scale * 0.4, filter: glowFilter(hit.bloom * scale) ?? undefined } : {});
+        if (!veil) return;
+        ctx.fillStyle = `rgb(255 255 255 / ${veil})`;
+        ctx.fillRect(0, 0, width, height);
       }}
     />
   );

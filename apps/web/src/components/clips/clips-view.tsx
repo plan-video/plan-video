@@ -26,6 +26,7 @@ import { appRoute } from "@/hooks/use-project-route";
 import { track } from "@/lib/analytics";
 import { noneTaken } from "@/lib/clip-feedback";
 import { askWhy, forgetLooked, lookedBefore, noteLooked, onWhyAnswered, whyAsked } from "@/lib/clip-why";
+import { undoShort } from "@/lib/clip-short";
 import { addedClip, clipOfViewer, clock, deleteStream, inMore, isUntouched, isViewerClip, loadStreams, openedStream, saveStream, viewerClipStream, withHeard, retrimmed, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { clipScans } from "@/lib/clip-scans";
 import { clipsOut, showClipsOut, type WantedScan } from "@/lib/clips-allowance";
@@ -415,8 +416,8 @@ export function DashboardClipsView() {
   const closeStream = () => {
     stopLookup();
     if (scan()) setBrowsing(true);
-    if (isUploads(vod()) && !isPhone()) setParams({ dashboard: "projects", vod: undefined, clip: undefined, from: undefined });
-    else setParams({ vod: undefined, clip: undefined });
+    if (isUploads(vod()) && !isPhone()) setParams({ dashboard: "projects", vod: undefined, clip: undefined, make: undefined, from: undefined });
+    else setParams({ vod: undefined, clip: undefined, make: undefined });
   };
 
   // The page's own link in the rail leads to the start, from here too.
@@ -797,23 +798,25 @@ export function DashboardClipsView() {
     );
   };
 
-  const openViewer = (viewer: ViewerClip) => {
+  const openViewer = (viewer: ViewerClip, make?: "short") => {
     const stream = open.stream;
     if (!stream) return;
     const clip = styled(clipOfViewer(viewer, unwrap(stream), t("Clip")));
     setOpen("stream", "clips", (clips) => [...clips, clip]);
     persist();
     track("clips_viewer_clip_opened", { source: stream.video.source ?? "twitch", from: "stream" });
-    setParams({ clip: clip.id });
+    setParams({ clip: clip.id, make });
     return clip.id;
   };
 
   const [clipActions, setClipActions] = createSignal<ClipActions | null>(null);
   /** The editor where it runs; phones and browsers it refuses keep the small one on this page. */
   const fullEditor = canEdit() && !isScreenTooSmall();
-  const opening = () => (fullEditor && loaded() && !offered() ? selected()?.id : undefined);
+  /** A short is made, or taken back, on its way to the editor; elsewhere the small one waits for it. */
+  const make = () => (params.make === "short" || params.make === "clip" ? params.make : undefined);
+  const opening = () => ((fullEditor || make()) && loaded() && !offered() ? selected()?.id : undefined);
   const returnTo = () => (broadcast() ? `${appRoute("clips")}&vod=${encodeURIComponent(broadcast()!.video.id)}` : appRoute(isUploads(open.stream?.video.id) && !isPhone() ? "projects" : "clips"));
-  const leaveClip = () => (broadcast() ? setParams({ clip: undefined }) : closeStream());
+  const leaveClip = () => (broadcast() ? setParams({ clip: undefined, make: undefined }) : closeStream());
 
   /** Clips being saved as the stream showed them, one after another, by clipKey. */
   const [downloads, setDownloads] = createSignal<string[]>([]);
@@ -948,9 +951,10 @@ export function DashboardClipsView() {
     ];
   };
 
-  const openClipEditor = (id: string) => setParams({ clip: id });
+  const openClipEditor = (id: string) => setParams({ clip: id, make: undefined });
+  const openShort = (id: string) => setParams({ clip: id, make: "short" });
   /** Opens a clip of the scan still running: it becomes one of the stream's own, marked edited so the scan's result leaves it be. */
-  const openEarly = (moment: StreamMoment) => {
+  const openEarly = (moment: StreamMoment, make?: "short") => {
     const video = open.stream?.video ?? scanShown()?.video;
     if (!video) return;
     const clip: ClipEdit = { ...foundClip(structuredClone(moment), video, scanShown()?.styles), edited: true };
@@ -962,7 +966,7 @@ export function DashboardClipsView() {
       void saveStream(userId(), stream).catch((failure: unknown) => console.error("[clips] couldn't save", failure));
       setStreams((list) => [stream, ...list]);
     }
-    setParams({ vod: video.id, clip: clip.id });
+    setParams({ vod: video.id, clip: clip.id, make });
   };
 
   const queuedHere = (id: string) => queuedScans().some((entry) => vodOf(entry.link) === id);
@@ -1023,6 +1027,9 @@ export function DashboardClipsView() {
         onOpen={(id) => (panel ? panel.onPress(id) : openClipEditor(id))}
         onPeek={panel?.onPeek}
         onEdit={panel && openClipEditor}
+        onShort={(id) => openShort(id)}
+        onUndoShort={(id) => updateClip(id)(undoShort)}
+        onViewerShort={(viewer) => openViewer(viewer, "short")}
         showsBest={panel?.untouched()}
         onDuplicate={duplicate}
         onRename={(id, title) => {
@@ -1045,9 +1052,9 @@ export function DashboardClipsView() {
         }}
         viewers={viewerClips()}
         activeViewer={panel?.watched().viewer}
-        onOpenViewer={panel ? panel.onPressViewer : openViewer}
+        onOpenViewer={panel ? panel.onPressViewer : (viewer) => openViewer(viewer)}
         onPeekViewer={panel?.onPeekViewer}
-        onEditViewer={panel && openViewer}
+        onEditViewer={panel && ((viewer) => openViewer(viewer))}
         onDownload={panel && download}
         downloading={downloads()}
         onAddToTimeline={panel && fullEditor ? join : undefined}
@@ -1218,7 +1225,7 @@ export function DashboardClipsView() {
               // As for the small editor below, not an accessor that goes stale with the stream.
               const clip = createMemo((last?: ClipEdit) => open.stream?.clips.find((entry) => entry.id === id) ?? last!);
               const video = createMemo((last?: ClipStream["video"]) => (open.stream ? videoOf(open.stream, clip()) : last!));
-              return <ClipOpening video={video()} clip={clip()} update={updateClip(id)} returnTo={returnTo()} onBack={leaveClip} />;
+              return <ClipOpening video={video()} clip={clip()} update={updateClip(id)} make={make()} onReady={fullEditor ? undefined : () => setParams({ make: undefined }, { replace: true })} returnTo={returnTo()} onBack={leaveClip} />;
             }}
           </Show>
         </Match>
@@ -1257,7 +1264,8 @@ export function DashboardClipsView() {
             )}
             onAdd={addClip}
             onEdit={openClipEditor}
-            onEditEarly={openEarly}
+            onEditEarly={(moment) => openEarly(moment)}
+            onShortEarly={(moment) => openEarly(moment, "short")}
             onDownloadEarly={(moment, id) => {
               const video = open.stream?.video ?? scanShown()?.video;
               if (video) download([{ ...foundClip(moment, video), id }]);
@@ -1343,6 +1351,7 @@ export function DashboardClipsView() {
             onUpload={addUploads}
             onNewProject={newProject}
             onOpenProject={openProject}
+            onShortProject={(id) => setParams({ vod: UPLOADS_ID, clip: id, make: "short" })}
             onDuplicateProject={projectDuplicate}
             onDeleteProject={projectDelete}
             trial={billing.loading ? undefined : trialDays() > 0}
@@ -1654,6 +1663,7 @@ function Start(props: {
   /** Projects: clips edited on their own, in the one list of them. */
   onNewProject(): void;
   onOpenProject(id: string): void;
+  onShortProject(id: string): void;
   onDuplicateProject(id: string): void;
   onDeleteProject(id: string): void;
   /** Whether a trial can still be taken; undefined until billing answers. */
@@ -1970,7 +1980,7 @@ function Start(props: {
   const cards = () => (
     <>
       <Show when={onProjects() && projects()}>
-        {(stream) => <ProjectGrid stream={stream()} list={view() === "list"} onOpen={props.onOpenProject} onDuplicate={props.onDuplicateProject} onDelete={props.onDeleteProject} />}
+        {(stream) => <ProjectGrid stream={stream()} list={view() === "list"} onOpen={props.onOpenProject} onShort={props.onShortProject} onDuplicate={props.onDuplicateProject} onDelete={props.onDeleteProject} />}
       </Show>
       <Show when={!onProjects()}>
       <Show when={!onChat()} fallback={<ChatClips

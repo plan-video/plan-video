@@ -77,6 +77,7 @@ export function PlaybackBar() {
               aria-label={playback()?.playing ? t("Pause") : t("Play")}
               class="grid size-8 shrink-0 place-items-center rounded-full bg-foreground text-background outline-none transition-opacity hover:opacity-85 focus-ring"
               onClick={play}
+              data-play
             >
               {/* A triangle's weight sits left of its box, so it is nudged to look centred in the circle. */}
               <PlayIcon class={cx(PLAY_ICON, "translate-x-px", playback()?.playing && "scale-60 opacity-0")} fill="currentColor" stroke-width={1.5} />

@@ -5,7 +5,7 @@
 import { store } from '../world/store';
 import { EffectType } from '../constants';
 import { Hidden, Effect, Computed, Cache } from '../traits';
-import { getPreviewScale } from '../queries/camera';
+import { getFilterScale } from '../queries/camera';
 import { adjustingLayers } from '../systems/transform';
 import { getParentNode } from '../queries/hierarchy';
 import { gradeFilter } from './grade';
@@ -28,7 +28,7 @@ export function effectFilter(world: World, sub: Entity): string | null {
 
 	if (type === EffectType.LAYER_BLUR) {
 		const clamped = Math.max(0, value);
-		return clamped > EPSILON ? `blur(${clamped * getPreviewScale(world)}px)` : null;
+		return clamped > EPSILON ? `blur(${clamped * getFilterScale(world)}px)` : null;
 	}
 	if (type === EffectType.BRIGHTNESS) {
 		const clamped = Math.min(MOST_LIGHT, Math.max(0, value));
@@ -57,8 +57,8 @@ export function effectFilter(world: World, sub: Entity): string | null {
 		const clamped = Math.min(1, Math.max(0, value));
 		return clamped > EPSILON ? `sepia(${clamped})` : null;
 	}
-	if (type === EffectType.RGB_SPLIT) return rgbSplitFilter(Math.max(0, value) * getPreviewScale(world));
-	if (type === EffectType.GLOW) return glowFilter(Math.max(0, value) * getPreviewScale(world));
+	if (type === EffectType.RGB_SPLIT) return rgbSplitFilter(Math.max(0, value) * getFilterScale(world));
+	if (type === EffectType.GLOW) return glowFilter(Math.max(0, value) * getFilterScale(world));
 	return null;
 }
 
@@ -66,9 +66,8 @@ export function buildEffects(world: World, entity: Entity): string | null {
 	const parts: string[] = [];
 
 	const blurVal = store(world, Computed).blur[entity.id()] ?? 0;
-	// A filter radius is in canvas pixels, which a reduced preview has fewer of.
 	if (blurVal > EPSILON) {
-		parts.push(`blur(${blurVal * getPreviewScale(world)}px)`);
+		parts.push(`blur(${blurVal * getFilterScale(world)}px)`);
 	}
 
 	const cache = store(world, Cache);

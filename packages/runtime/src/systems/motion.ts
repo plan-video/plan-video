@@ -226,6 +226,14 @@ export function poseAnimation(pose: AnimationPose, type: AnimationType | undefin
 			pose.rotation += 0.1 * jitter(step, 6);
 			break;
 		}
+		case AnimationType.JITTER: {
+			const step = Math.floor(clamp01(progress) * SHAKE_STEPS) % SHAKE_STEPS;
+			if (step === 0) break;
+			pose.offsetX += 2 * jitter(step, 7);
+			pose.offsetY += 2 * jitter(step, 8);
+			pose.rotation += 0.2 * jitter(step, 9);
+			break;
+		}
 	}
 }
 

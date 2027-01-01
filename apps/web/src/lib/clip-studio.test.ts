@@ -373,6 +373,21 @@ describe("clip studio", () => {
     ]);
     clip.killfeed.kills[0]!.enemyKill = true;
     expect(clipPostOptions(clip, 0).visuals!.map(({ start }) => start)).toEqual([2]);
+    clip.killfeed.flash = false;
+    clip.killfeed.glow = true;
+    const hits = () => clipPostOptions(clip, 0).visuals!.map(({ kind, strength, start, end }) => [kind, strength, start, end]);
+    expect(hits()).toEqual([["killGlow", "medium", 2, 2.5]]);
+    // A kill landing while the picture is still lit by the last one doesn't light it twice over, and the third starts over.
+    clip.killfeed.kills.push(kill(1012.1), kill(1013.2), kill(1014.4));
+    expect(hits()).toEqual([["killZoomIn", "medium", 2, 3.2], ["killZoomOut", "medium", 3.2, 3.7], ["killGlow", "strong", 4.4, 4.9]]);
+    // Too long a wait to stay zoomed in, and a zoom of your own is never zoomed again.
+    clip.killfeed.kills.splice(-2, 2, kill(1014.6));
+    expect(hits()).toEqual([["killGlow", "medium", 2, 2.5], ["killGlow", "strong", 4.6, 5.1]]);
+    clip.killfeed.kills.splice(-1, 1, kill(1013.2));
+    clip.visuals = [{ id: "own", kind: "zoomIn", at: 1012.5, seconds: 1, strength: "medium" }];
+    expect(hits().map(([kind]) => kind)).toEqual(["killGlow", "zoomIn", "killGlow"]);
+    clip.visuals = [];
+    clip.killfeed.kills.splice(-2);
     clip.killfeed.names = "agents";
     clip.killfeed.kills[0]!.killer.name = "tarik";
     expect(clipKills(clip).map(({ kill }) => kill.killer.name)).toEqual([DEFAULT_KILLFEED.killer.agent, DEFAULT_KILLFEED.killer.agent]);

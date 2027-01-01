@@ -196,6 +196,12 @@ export function createTimelineController(world: World) {
 		return pixelsToFrames(clientX - (rect?.left ?? 0) + getScrollX(world, scene) * resolution, resolution);
 	};
 
+	const frameToClient = (frame: number): number => {
+		const scene = getTimelineScene(world);
+		const left = surface.canvas?.getBoundingClientRect().left ?? 0;
+		return scene === null ? left : left + (frame - getScrollX(world, scene)) * getResolution(world, scene);
+	};
+
 	const clientToTime = (clientX: number): number => clientToFrame(clientX) / getFrameRate(world);
 
 	const getZoom = (): number => {
@@ -308,6 +314,7 @@ export function createTimelineController(world: World) {
 		scroll,
 		scrollBy,
 		clientToFrame,
+		frameToClient,
 		clientToTime,
 		getZoom,
 		setZoom,

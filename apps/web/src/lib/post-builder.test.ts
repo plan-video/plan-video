@@ -6,10 +6,10 @@ import { describe, expect, it } from "vitest";
 
 import { getTextLook } from "@plan.video/runtime";
 
-import { HOOK_IMAGE_DELAY, HOOK_SIZE, HOOK_SOUND_SECONDS, HOOK_Y, KILL_HEIGHT, KILL_RISE_SECONDS, buildPost, captionsClearOfKills, captionsPlace, dropKeys, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type PostHook, type PostImage } from "./post-builder";
+import { HOOK_IMAGE_DELAY, HOOK_SIZE, HOOK_SOUND_SECONDS, HOOK_Y, KILL_HEIGHT, KILL_RISE_SECONDS, buildPost, captionHalf, captionImageBox, captionsAt, captionsClearOfKills, captionsPlace, dropKeys, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, tagRoom, type PostHook, type PostImage } from "./post-builder";
 import { tagWindow } from "./clip-tag";
 import { visualPose, visualTracks, type PostVisual } from "./clip-visual-effects";
-import { GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, coverRect, feedArea, gameOf, layoutLines, slotView, type Box, type Slot } from "./stream-layouts";
+import { GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, WHOLE_VIDEO, coverRect, feedArea, gameOf, layoutLines, slotView, type Box, type Slot } from "./stream-layouts";
 
 const source = { width: 1920, height: 1080 };
 
@@ -373,6 +373,15 @@ describe("the drop hook", () => {
     expect(quiet!.props.muted).toBe(true);
   });
 
+  it("has every caption layer shake where they're to, and none where not", () => {
+    const loops = (shake?: boolean) =>
+      buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "blurred", captions: { preset: "pop", shake }, movedCaptions: [{ y: 0.3, src: "captions/b.json", starts: [5.2] }] })
+        .children.filter((child) => child.tag === "captions")
+        .map((child) => child.children.map(({ props }) => `${props.type}:${props.phase}`));
+    expect(loops(true)).toEqual([["jitter:loop"], ["jitter:loop"]]);
+    expect(loops()).toEqual([[], []]);
+  });
+
   it("gives captions moved on their own a layer of their own where they were put, their pictures going with them", () => {
     const picture = { src: "pictures/gg.png", width: 420, height: 210, on: "captions" as const, start: 5, end: 6.6, x: null, y: null, in: "pop" as const, out: "fade" as const, loop: "none" as const };
     const scene = buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "blurred", captions: { preset: "pop", y: 0.7 }, captionsSrc: "captions/a.json", movedCaptions: [{ y: 0.3, src: "captions/b.json", starts: [5.2] }], images: [picture] });
@@ -419,6 +428,26 @@ describe("the drop hook", () => {
     const keys = dropKeys(1);
     for (const track of Object.values(keys)) for (const key of track) expect(key.time).toBeLessThanOrEqual(1);
     expect(keys.offsetY.at(-1)!.time).toBeLessThanOrEqual(keys.offsetX[0]!.time);
+  });
+});
+
+describe("a wide video kept wide", () => {
+  const { slots, crops } = postLayout(WHOLE_VIDEO, { width: 1920, height: 1080 });
+
+  it("shows whole, as tall as the frame and past its sides", () => {
+    expect(slots).toHaveLength(1);
+    const { box } = slots[0]!;
+    expect([box.y, box.height]).toEqual([0, 1920]);
+    expect(box.width / box.height).toBeCloseTo(16 / 9);
+    expect(box.x + box.width / 2).toBeCloseTo(540);
+  });
+
+  it("has its kills under the round timer and its captions low, both inside the picture", () => {
+    const [box] = killfeedBoxes(slots, [{ width: 640, height: 80, start: 1, end: 6 }], { crops, source: { width: 1920, height: 1080 } });
+    expect(box!.x + box!.width / 2).toBeCloseTo(540, 0);
+    expect(box!.y).toBeLessThan(400);
+    expect(captionsAt(slots)).toBeGreaterThan(1500);
+    expect(captionsAt(slots)).toBeLessThan(1800);
   });
 });
 
@@ -476,6 +505,16 @@ describe("killfeedBoxes", () => {
     expect(high!.y).toBe(game.y + 32);
   });
 
+  it("keeps the kills off a facecam lying on the gameplay", () => {
+    for (const layout of ["small-facecam", "circle-facecam"]) {
+      const { slots, crops } = postLayout(layout, source);
+      const cam = slots.find((slot) => slot.crop === "facecam")!.box;
+      const [box] = killfeedBoxes(slots, [kill(10, 15)], { crops, source });
+      expect(box!.y).toBeGreaterThan(cam.y + cam.height);
+      expect(box!.y).toBeLessThan(LAYOUT_HEIGHT / 2);
+    }
+  });
+
   it("hangs the kills big and centred from the seam under the facecam in the Killfeed layout, however many are up at once", () => {
     const { slots } = postLayout("valorant-killfeed", source);
     const cam = slots.find((slot) => slot.crop === "facecam")!.box;
@@ -531,6 +570,21 @@ describe("killfeedBoxes", () => {
     expect(captionsClearOfKills(boxes[2]!.y + 20, 80, boxes)).toBeGreaterThanOrEqual(foot + 80);
     expect(captionsClearOfKills(boxes[0]!.y + 30, 50, boxes.slice(1))).toBeLessThanOrEqual(boxes[1]!.y - 50);
     expect(captionsClearOfKills(foot + 200, 80, boxes)).toBe(foot + 200);
+  });
+
+  it("keeps a name tag off two lines of captions and off the kills over them, at any size", () => {
+    const { slots, crops } = postLayout("split", source);
+    const boxes = killfeedBoxes(slots, [kill(10, 15), kill(10.5, 15.5)], { crops, source });
+    const foot = Math.max(...boxes.map((box) => box.y + box.height));
+    const tag = { width: 240, height: 72, x: null, y: null, row: "Neon" };
+    for (const size of [50, 80, 130]) {
+      const half = captionHalf(size);
+      const middle = captionsClearOfKills(boxes[1]!.y + 20, size, boxes, tagRoom(half, tag.height));
+      const box = captionImageBox(middle, tag, half);
+      expect(box.y).toBeGreaterThan(foot);
+      expect(box.y + box.height).toBeLessThanOrEqual(middle - size);
+      expect(captionImageBox(150, tag, half).y).toBeGreaterThanOrEqual(150 + size);
+    }
   });
 
   it("puts each kill in the post for its own time, under the captions", () => {
@@ -747,7 +801,7 @@ describe("the post's sound", () => {
 
 describe("the post's effects", () => {
   const spec = { name: "Clip", clips: [{ src: "clip.mp4", ...source, duration: 10 }], layoutId: "split", captions: null, crops: { facecam: { x: 0, y: 0, width: 0.25, height: 0.25 } }, lines: { width: 6, color: "#FFFFFF" } };
-  const visual = (kind: PostVisual["kind"], start: number, end: number): PostVisual => ({ kind, strength: "medium", start, end });
+  const visual = (kind: PostVisual["kind"], start: number, end: number, strength: PostVisual["strength"] = "medium"): PostVisual => ({ kind, strength, start, end });
 
   it("moves the cams, the game and the lines between them as one picture, under the words, each effect stacked over the last", () => {
     expect(buildPost(spec).children.some((child) => child.tag === "group" || child.tag === "adjustmentLayer")).toBe(false);
@@ -828,4 +882,32 @@ describe("the post's effects", () => {
     expect(pose(1.27)).toBeNull();
     expect(pose(1)!.flash).toBe(0);
   });
+
+  it("zooms in on one kill and back out on the next, over the picture but under the kills and the words", () => {
+    const kills = [{ src: "k.png", width: 640, height: 64, start: 1, end: 5 }];
+    const hits = [visual("killZoomIn", 1, 2.2), visual("killZoomOut", 2.2, 2.7), visual("killGlow", 8, 8.5, "strong")];
+    const scene = buildPost({ ...spec, layoutId: "small-facecam", kills, captions: { preset: "pop" }, visuals: hits });
+    const names = scene.children.map((child) => child.props.name ?? child.tag);
+    const row = names.indexOf("Kill zoom and glow");
+    expect(names.slice(row - 1)).toEqual(["Video", "Kill zoom and glow", "Killfeed 1", "captions"]);
+    const layers = scene.children[row]!.children;
+    expect(layers.map(({ props }) => [props.name, props.scope, props.start, props.end])).toEqual([
+      ["Kill zoom in", "all", 1, 2.2],
+      ["Kill zoom out", "all", 2.2, 2.7],
+      ["Kill glow", "all", 8, 8.5],
+    ]);
+    expect(layers[0]!.children.map((child) => child.props.type ?? child.props.property)).toEqual(["scale", "brightness", "blur", "glow", "motionBlur"]);
+    const at = (time: number) => visualPose(hits, time)!.hit!;
+    expect(at(1).scale).toBe(1);
+    // It holds until the next kill, and comes back from the same size.
+    expect(at(1.5).scale).toBe(1.3);
+    expect(at(2.199).scale).toBe(1.3);
+    expect(at(2.2).scale).toBe(1.3);
+    expect(at(2.69).scale).toBeLessThan(1.01);
+    expect(at(1 + 4 / 30).light).toBeCloseTo(1.6, 2);
+    expect(at(1.5).light).toBe(1);
+    expect(at(8 + 4 / 30)).toMatchObject({ scale: 1, light: 2.2 });
+    expect(visualPose(hits, 2.7)).toBeNull();
+  });
+
 });

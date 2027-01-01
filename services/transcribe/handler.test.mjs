@@ -740,6 +740,30 @@ test("if ElevenLabs refuses the language it was told, the clip is heard again wi
   }
 });
 
+test("when ElevenLabs hears nothing and wasn't told the language, it's asked once more in the one it guessed, and counted once", async () => {
+  const nothing = { language_code: "eng", language_probability: 0.12, words: [] };
+  const cases = [
+    { name: "shouts", answers: [nothing, { words: HELLO }], languages: [null, "eng"], lines: 1 },
+    { name: "nobody-talks", answers: [nothing, nothing], languages: [null, "eng"], lines: 0 },
+    { name: "told", headers: { "X-Caption-Language": "en" }, answers: [nothing], languages: ["en"], lines: 0 },
+    { name: "guess-refused", answers: [nothing, 400, nothing], languages: [null, "eng", null], lines: 0 },
+    { name: "second-fails", answers: [nothing, 500], languages: [null, "eng"], lines: 0 },
+  ];
+  for (const { name, headers, answers, languages, lines } of cases) {
+    const scribeAnswer = (n) => (typeof answers[n - 1] === "number" ? Response.json({ detail: "No." }, { status: answers[n - 1] }) : Response.json(answers[n - 1]));
+    const run = await setup({ level: 2, key: `${name}-key`, scribeAnswer });
+    try {
+      const { status, body } = await send(run.url, tokenFor(name), 15, headers);
+      assert.equal(status, 200, name);
+      assert.equal(body.length, lines, name);
+      assert.deepEqual(run.fake.forms.map((form) => form.get("language_code")), languages, name);
+      assert.equal(run.fake.usage.get(name), 15, name);
+    } finally {
+      await run.close();
+    }
+  }
+});
+
 test("if Whisper refuses the language it was told, the stretch is heard again without one", async () => {
   const run = await setup({ level: 2, key: "language-refused-key", whisperKey: "whisper-key", whisper: (n) => (n === 1 ? Response.json({ detail: "bad language" }, { status: 422 }) : Response.json(WHISPER_HELLO)) });
   try {

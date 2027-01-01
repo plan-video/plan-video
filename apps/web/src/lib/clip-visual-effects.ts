@@ -8,16 +8,17 @@ import { cubicBezier } from "animejs";
 
 import { clipCuts, clipLength, toClipTime, type CutClip } from "@/lib/clip-cuts";
 import { msg } from "@/lib/i18n";
+import { OPENINGS, openingFrames } from "@/engine/openings";
 
-/** `killFlash` is put on by the killfeed, one on each of your kills, never from the Effects tab. */
-export type VisualKind = "zoomIn" | "punchIn" | "slowZoom" | "zoomBlur" | "shake" | "pulse" | "flash" | "blackWhite" | "killFlash";
+/** Never from the Effects tab: the `kill…` ones are put on by the killfeed, on your kills, and `swoosh` by Auto-edit. */
+export type VisualKind = "zoomIn" | "punchIn" | "slowZoom" | "zoomBlur" | "shake" | "pulse" | "flash" | "blackWhite" | "killFlash" | "killGlow" | "killZoomIn" | "killZoomOut" | "swoosh";
 export type VisualStrength = "subtle" | "medium" | "strong";
 
 /** `at`: broadcast seconds it starts at. */
-export type ClipVisualEffect = { id: string; kind: VisualKind; at: number; seconds: number; strength: VisualStrength };
+export type ClipVisualEffect = { id: string; kind: VisualKind; at: number; seconds: number; strength: VisualStrength; tracks?: VisualTracks };
 
-/** On the post's clock. */
-export type PostVisual = { kind: VisualKind; strength: VisualStrength; start: number; end: number };
+/** On the post's clock. `tracks` are played in place of its kind's own. */
+export type PostVisual = { kind: VisualKind; strength: VisualStrength; start: number; end: number; tracks?: VisualTracks };
 
 /** Two to a row; `seconds` is how long a new one lasts. */
 export const VISUAL_EFFECTS: { kind: VisualKind; label: string; summary: string; seconds: number }[] = [
@@ -29,16 +30,20 @@ export const VISUAL_EFFECTS: { kind: VisualKind; label: string; summary: string;
   { kind: "blackWhite", label: msg("Black and white"), summary: msg("Take the colour out of the shot."), seconds: 2 },
 ];
 
-// No longer offered, but still played and named on the clips that have one.
+const SWOOSH = OPENINGS.find((opening) => opening.id === "swoosh")!;
+export const SWOOSH_SECONDS = 0.45;
+
+// Not offered, but played and named on the clips that have one.
 const RETIRED_VISUALS: typeof VISUAL_EFFECTS = [
   { kind: "zoomBlur", label: msg("Zoom blur"), summary: msg("A fast zoom with motion blur, for a hit or a reveal."), seconds: 0.5 },
   { kind: "pulse", label: msg("Pulse"), summary: msg("Bump the shot in time with the beat."), seconds: 2 },
+  { kind: "swoosh", label: SWOOSH.label, summary: "", seconds: SWOOSH_SECONDS },
 ];
 
 export const visualEffectInfo = (kind: VisualKind) => [...VISUAL_EFFECTS, ...RETIRED_VISUALS].find((entry) => entry.kind === kind) ?? VISUAL_EFFECTS[0]!;
 
 /** Whether its strength can be picked. */
-export const hasStrength = (kind: VisualKind) => kind !== "blackWhite";
+export const hasStrength = (kind: VisualKind) => kind !== "blackWhite" && kind !== "swoosh";
 
 export const VISUAL_SECONDS = { least: 0.2, most: 10 };
 
@@ -52,6 +57,10 @@ export const EDITOR_EFFECT_NAMES: Record<Exclude<VisualKind, "punchIn">, string>
   flash: "Flash",
   blackWhite: "Black and white",
   killFlash: "Kill flash",
+  killGlow: "Kill glow",
+  killZoomIn: "Kill zoom in",
+  killZoomOut: "Kill zoom out",
+  swoosh: "Swoosh opening",
 };
 
 // The editor's own amounts (engine/effects.tsx), so its inspector reads the same strength back.
@@ -71,6 +80,15 @@ const PULSE_EVERY = 0.5;
 const KILL_FLASH_OPACITY = 0.5;
 const KILL_FLASH_HOLD = 0.05;
 export const KILL_FLASH_SECONDS = 0.27;
+// Measured frame by frame off Valorant edits on TikTok. Each thirtieth of a second of a kill's glow, as a share of its brightest.
+const KILL_GLOW = [0.07, 0.27, 0.54, 0.84, 1, 1, 0.93, 0.84, 0.7, 0.54, 0.38, 0.23, 0.09, 0];
+/** How much brighter it gets, and how far it softens and its highlights bloom on a 1080-wide frame. */
+const KILL_GLOWS: Record<VisualStrength, { light: number; soft: number; bloom: number }> = { subtle: { light: 0.4, soft: 2, bloom: 10 }, medium: { light: 0.6, soft: 3, bloom: 16 }, strong: { light: 1.2, soft: 6, bloom: 26 } };
+const KILL_ZOOM = 1.3;
+const KILL_ZOOM_IN = "cubicBezier(0.4,0.3,0,0.9)";
+const KILL_ZOOM_OUT = "cubicBezier(0.4,0.3,0.2,0.9)";
+/** A kill's glow lasts this long, and its zoom takes this long to get there. */
+export const KILL_HIT_SECONDS = 0.5;
 /** A zoom goes in and comes back this fast. */
 const QUICK = { seconds: 4 / 30, easing: "cubicBezier(0.06,0,0.64,1)" };
 const QUICK_BACK = { seconds: 5 / 30, easing: "cubicBezier(0.54,0,0.31,1)" };
@@ -84,8 +102,8 @@ const EASE_OUT = "cubicBezier(0,0,0.58,1)";
 export type EffectKey = { time: number; value: number; easing?: string };
 export type MoveTrack = "scale" | "x" | "y" | "rotation";
 
-/** What an effect does to the picture, on its own clock. `blur` is px on the 1080-wide frame; `flash` a white frame's opacity; `veil` a white box's over the gameplay alone. */
-export type VisualTracks = { scale?: number; moves: Partial<Record<MoveTrack, EffectKey[]>>; blur?: EffectKey[]; gray?: boolean; flash?: EffectKey[]; veil?: EffectKey[] };
+/** What an effect does to the picture, on its own clock. `blur` is px on the 1080-wide frame; `flash` a white frame's opacity; `veil` a white box's over the gameplay alone; `hit` lights and zooms the whole picture, `soft` and `bloom` in px as `blur`. */
+export type VisualTracks = { scale?: number; moves: Partial<Record<MoveTrack, EffectKey[]>>; blur?: EffectKey[]; gray?: boolean; flash?: EffectKey[]; veil?: EffectKey[]; hit?: { light: EffectKey[]; soft: EffectKey[]; bloom: EffectKey[]; scale?: EffectKey[] } };
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 const key = (time: number, value: number, easing?: string): EffectKey => ({ time: round(time), value, ...(easing ? { easing } : {}) });
@@ -99,6 +117,8 @@ export function visualTracks(kind: VisualKind, strength: VisualStrength, seconds
       const back = Math.min(QUICK_BACK.seconds, seconds / 3);
       return { moves: { scale: [key(0, 1, QUICK.easing), key(Math.min(QUICK.seconds, seconds / 3), scale), key(seconds - back, scale, QUICK_BACK.easing), key(seconds, 1)] } };
     }
+    case "swoosh":
+      return { moves: { scale: openingFrames(SWOOSH, seconds, 30, FRAME.width, FRAME.height).map(({ time, scale }) => key(time, round(scale))) } };
     case "slowZoom":
       return { moves: { scale: [key(0, 1), key(seconds, SLOW_ZOOM_SCALES[strength])] } };
     case "zoomBlur": {
@@ -126,6 +146,15 @@ export function visualTracks(kind: VisualKind, strength: VisualStrength, seconds
     case "killFlash": {
       const hold = Math.min(KILL_FLASH_HOLD, seconds / 4);
       return { moves: {}, veil: [key(0, KILL_FLASH_OPACITY), key(hold, KILL_FLASH_OPACITY), key(seconds, 0)] };
+    }
+    case "killGlow":
+    case "killZoomIn":
+    case "killZoomOut": {
+      const { light, soft, bloom } = KILL_GLOWS[strength];
+      const thirtieths = (value: (share: number) => number) => KILL_GLOW.map((share, frame) => key(frame / 30, round(value(share))));
+      const there = Math.min(KILL_HIT_SECONDS, seconds);
+      const scale = { killGlow: undefined, killZoomIn: [key(0, 1, KILL_ZOOM_IN), key(there, KILL_ZOOM)], killZoomOut: [key(0, KILL_ZOOM, KILL_ZOOM_OUT), key(there, 1)] }[kind];
+      return { moves: {}, hit: { light: thirtieths((share) => 1 + light * share), soft: thirtieths((share) => soft * share), bloom: thirtieths((share) => bloom * share), ...(scale ? { scale } : {}) } };
     }
   }
 }
@@ -177,14 +206,14 @@ export function clipVisuals(clip: EffectClip): PostVisual[] {
     .filter((effect) => effect.at >= clip.start && effect.at < clip.end && !cuts.some(([from, to]) => effect.at >= from && effect.at < to))
     .map((effect) => {
       const start = toClipTime(clip, effect.at);
-      return { kind: effect.kind, strength: effect.strength, start, end: round(Math.min(length, start + effect.seconds)) };
+      return { kind: effect.kind, strength: effect.strength, start, end: round(Math.min(length, start + effect.seconds)), ...(effect.tracks ? { tracks: effect.tracks } : {}) };
     })
     .filter((entry) => entry.end - entry.start >= 0.05)
     .sort((a, b) => a.start - b.start);
 }
 
 /** How the picture is moved and filtered at one moment. `x`/`y`/`blur` in px on the 1080-wide frame; `rotation` in degrees. */
-export type VisualPose = { moves: { scale: number; x: number; y: number; rotation: number }[]; blur: number; gray: boolean; flash: number; veil: number };
+export type VisualPose = { moves: { scale: number; x: number; y: number; rotation: number }[]; blur: number; gray: boolean; flash: number; veil: number; hit: { light: number; soft: number; bloom: number; scale: number } | null };
 
 const easings = new Map<string, (progress: number) => number>();
 
@@ -213,12 +242,12 @@ export function sampleEffectKeys(keys: EffectKey[], time: number): number {
 
 /** Every effect up at `time` seconds into the post, in the order the project stacks them: moves bottom first. */
 export function visualPose(visuals: PostVisual[], time: number): VisualPose | null {
-  const pose: VisualPose = { moves: [], blur: 0, gray: false, flash: 0, veil: 0 };
+  const pose: VisualPose = { moves: [], blur: 0, gray: false, flash: 0, veil: 0, hit: null };
   let any = false;
   for (const visual of visuals) {
     if (time < visual.start || time >= visual.end) continue;
     any = true;
-    const tracks = visualTracks(visual.kind, visual.strength, round(visual.end - visual.start));
+    const tracks = visual.tracks ?? visualTracks(visual.kind, visual.strength, round(visual.end - visual.start));
     const at = time - visual.start;
     const read = (track: MoveTrack, rest: number) => (tracks.moves[track] ? sampleEffectKeys(tracks.moves[track]!, at) : rest);
     if (tracks.scale !== undefined || Object.keys(tracks.moves).length) pose.moves.push({ scale: read("scale", tracks.scale ?? 1), x: read("x", 0), y: read("y", 0), rotation: read("rotation", 0) });
@@ -226,6 +255,7 @@ export function visualPose(visuals: PostVisual[], time: number): VisualPose | nu
     if (tracks.gray) pose.gray = true;
     if (tracks.flash) pose.flash = Math.max(pose.flash, sampleEffectKeys(tracks.flash, at));
     if (tracks.veil) pose.veil = Math.max(pose.veil, sampleEffectKeys(tracks.veil, at));
+    if (tracks.hit) pose.hit = { light: sampleEffectKeys(tracks.hit.light, at), soft: sampleEffectKeys(tracks.hit.soft, at), bloom: sampleEffectKeys(tracks.hit.bloom, at), scale: tracks.hit.scale ? sampleEffectKeys(tracks.hit.scale, at) : 1 };
   }
   return any ? pose : null;
 }

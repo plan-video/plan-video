@@ -43,16 +43,21 @@ const [reading, setReading] = createSignal<{ id: string; progress: number } | nu
 /** How far the clip's kills are read, 0 to 1; null when they aren't being read. */
 export const killsProgress = (id: string): number | null => (reading()?.id === id ? reading()!.progress : null);
 
+/** Your kills in what the clip shows, at broadcast time, read off the video. `me` names you. */
+export async function readClipKills(video: StreamVideo, clip: ClipEdit, onProgress: (progress: number) => void, me?: string): Promise<ClipKill[]> {
+  const media = await clipMedia(video, clip);
+  // Only what the clip shows: its whole range is several times longer, and the kills are wanted as it opens.
+  const found = await findKillsInFile(media.file, media.at(clip.start), media.at(clip.end), onProgress);
+  // A highlight shows the kills you get, never your death.
+  return found.filter((kill) => !kill.death).map((kill) => ({ ...foundSpec(kill, me), at: kill.at - media.at(0) }));
+}
+
 /** Reads the clip's kills off the video and turns its killfeed on when there are some; false when it didn't read. `me` names you. */
 export async function findClipKills(video: StreamVideo, clip: ClipEdit, update: TabProps["update"], me?: string): Promise<boolean> {
   if (reading()) return false;
   setReading({ id: clip.id, progress: 0 });
   try {
-    const media = await clipMedia(video, clip);
-    // Only what the clip shows: its whole range is several times longer, and the kills are wanted as it opens.
-    const found = await findKillsInFile(media.file, media.at(clip.start), media.at(clip.end), (progress) => setReading({ id: clip.id, progress }));
-    // A highlight shows the kills you get, never your death.
-    const kills: ClipKill[] = found.filter((kill) => !kill.death).map((kill) => ({ ...foundSpec(kill, me), at: kill.at - media.at(0) }));
+    const kills = await readClipKills(video, clip, (progress) => setReading({ id: clip.id, progress }), me);
     update((edited) => {
       // Kills added by hand stay when the video shows none.
       if (!kills.length && edited.killfeed?.kills.length) edited.killfeed.looked = true;
@@ -245,7 +250,7 @@ export function KillfeedTab(props: TabProps) {
               <Row label={t("Animation")}>
                 <Segmented options={ANIMATIONS} value={killMotion(props.clip).animation} onChange={(animation) => setKillfeed({ animation })} />
               </Row>
-              <EffectToggles placement={{ layout: "valorant", ...killMotion(props.clip) }} onChange={(key, on) => setKillfeed({ [key]: on })} />
+              <EffectToggles placement={{ layout: "valorant", ...killMotion(props.clip) }} glow={{ on: killMotion(props.clip).glow, onChange: (glow) => setKillfeed({ glow }) }} onChange={(key, on) => setKillfeed({ [key]: on })} />
             </MoreOptions>
           </div>
         )}

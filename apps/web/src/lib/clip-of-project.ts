@@ -4,7 +4,10 @@
 
 // The clip a project was made from, for the editor: the clips are kept by Clip Studio, on this device.
 
+import { videoOf } from "@/lib/clip-chat";
 import { loadStreams, saveStream, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
+
+import type { StreamVideo } from "@/lib/stream-clips";
 
 const find = (streams: ClipStream[], key: string) => {
   for (const stream of streams) {
@@ -16,6 +19,12 @@ const find = (streams: ClipStream[], key: string) => {
 
 export async function clipOfProject(userId: string | undefined, key: string): Promise<ClipEdit | null> {
   return find(await loadStreams(userId), key)?.clip ?? null;
+}
+
+/** The stream or upload the project's clip is from; null for a project that never was a clip. */
+export async function sourceOfProject(userId: string | undefined, key: string): Promise<StreamVideo | null> {
+  const found = find(await loadStreams(userId), key);
+  return found && videoOf(found.stream, found.clip);
 }
 
 let changing: Promise<unknown> = Promise.resolve();

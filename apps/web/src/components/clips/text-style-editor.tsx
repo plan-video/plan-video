@@ -123,7 +123,7 @@ function Row(props: { label: string; under?: boolean; children: JSX.Element }) {
 
 function Controls(props: { style: OwnStyle; for: StyleFor; set(change: Partial<OwnStyle>): void }) {
   const loadAll = () => {
-    for (const font of FONTS) void fontReady({ font, weight: nearestWeight(font, props.style.weight), italic: false });
+    for (const font of FONTS) void fontReady({ font, weight: nearestWeight(font, props.style.weight) });
   };
   // A new list on every change would have the select hand its value back each time.
   const weights = createMemo(() => fontWeights(props.style.font));

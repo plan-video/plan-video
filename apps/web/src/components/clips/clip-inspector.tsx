@@ -59,6 +59,7 @@ import { voiceTrack } from "@/lib/track-words";
 import { msg, t } from "@/lib/i18n";
 import { hideSwears } from "@/lib/swear-words";
 import { HOOK_Y, captionsPlace, hookPlace, postLayout } from "@/lib/post-builder";
+import { rangeAfterTyping } from "@/lib/typed-range";
 import { GAMES, GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, drawLayout, feedArea, findStreamLayout, gameOf, getStreamLayout, layoutLines, thumbnailSlots, type CropId, type LinePlaces, type StreamLayout } from "@/lib/stream-layouts";
 
 import { drawLines, styleLook } from "./clip-canvas";
@@ -1167,6 +1168,15 @@ function CaptionsTab(props: InspectorProps) {
               }}
             />
             <SwitchRow
+              label={t("Shake slightly")}
+              checked={!!props.clip.captions.shake}
+              onChange={(shake) =>
+                props.update((clip) => {
+                  clip.captions.shake = shake;
+                })
+              }
+            />
+            <SwitchRow
               label={t("Hide swear words")}
               checked={!!props.clip.captions.clean}
               onChange={(clean) =>
@@ -1406,6 +1416,11 @@ function HookTab(props: InspectorProps) {
               onInput={(event) => {
                 const text = event.currentTarget.value;
                 props.update((clip) => {
+                  const { accent, text: before } = clip.hook;
+                  const at = accent ? before.indexOf(accent.text) : -1;
+                  const range = at < 0 ? null : rangeAfterTyping(before, text, { start: at, end: at + accent!.text.length });
+                  if (range) clip.hook.accent = { ...accent!, text: text.slice(range.start, range.end) };
+                  else delete clip.hook.accent;
                   clip.hook.text = text;
                 });
               }}
@@ -1441,6 +1456,7 @@ function HookTab(props: InspectorProps) {
           onChange={(color) =>
             props.update((clip) => {
               clip.hook.color = color;
+              delete clip.hook.accent;
             })
           }
         />

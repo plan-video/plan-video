@@ -7,6 +7,7 @@ import { setMediaTab, setSidebarTab, sidebarTab } from "@/agent-chat";
 import { FloatingProjectHeader } from "@/components/sidebar-left";
 import { hasStreamClip } from "@/components/sidebar-left/stream-clips-panel";
 import { EditorDock } from "@/components/editor/dock";
+import { LiveShort } from "@/components/editor/live-short";
 import { EditorTour } from "@/components/tour/editor-tour";
 import { useAuth } from "@/context/auth";
 import { useLayout } from "@/context/layout";
@@ -260,6 +261,7 @@ export function EditorPage() {
       <Show when={!uiVisible()}>
         <FloatingProjectHeader />
       </Show>
+      <LiveShort />
       <EditorTour />
     </div>
   );

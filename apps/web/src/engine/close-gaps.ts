@@ -16,6 +16,7 @@ import { footageIn, type Footage } from './footage';
 import { isHookLayer } from './hook-camera';
 import { closesGaps } from './timeline/simple-clips';
 
+import type { CutOptions } from './cut-ranges';
 import type { Entity, World } from 'koota';
 
 const without = (ranges: TimeRange[], [from, to]: TimeRange): TimeRange[] =>
@@ -48,6 +49,16 @@ function withEmptiedTracks(world: World, picked: Entity[]): Entity[] {
 	return [...doomed];
 }
 
+/** What goes along when the video is cut: everything but the hook and the sounds that play on. */
+export function cutWithVideo(world: World, scene: Entity): CutOptions {
+	const files = new Set(footageIn(world, scene).map(({ file }) => file));
+	return {
+		stays: isHookLayer,
+		// Music and voice-overs. A clip's own sound is cut with its picture, or the two drift apart.
+		playsOn: (entity) => entity.has(Audio) && !isClipSound(entity) && !files.has(findGeometryAsset(world, entity)?.id ?? ''),
+	};
+}
+
 export async function deleteLayers(world: World, picked: Entity[]): Promise<void> {
 	const layers = withEmptiedTracks(world, picked);
 	const scenes = new Set(layers.map((layer) => (isScene(layer) ? null : getSceneAncestor(layer))));
@@ -59,11 +70,5 @@ export async function deleteLayers(world: World, picked: Entity[]): Promise<void
 	}
 
 	const fps = world.get(FrameRate)?.value ?? 30;
-	const files = new Set(footageIn(world, scene).map(({ file }) => file));
-	await cutSceneSeconds(world, scene, holes.map(([from, to]): TimeRange => [from / fps, to / fps]), {
-		remove: layers,
-		stays: isHookLayer,
-		// Music and voice-overs. A clip's own sound is cut with its picture, or the two drift apart.
-		playsOn: (entity) => entity.has(Audio) && !isClipSound(entity) && !files.has(findGeometryAsset(world, entity)?.id ?? ''),
-	});
+	await cutSceneSeconds(world, scene, holes.map(([from, to]): TimeRange => [from / fps, to / fps]), { remove: layers, ...cutWithVideo(world, scene) });
 }

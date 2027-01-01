@@ -10,12 +10,15 @@ import { Button } from "@/components/ui/button";
 import { projectRoute, type ProjectRouteState } from "@/hooks/use-project-route";
 import { track } from "@/lib/analytics";
 import { clipLook } from "@/lib/clip-analytics";
+import { EVERY_PART, SHORT_PARTS, undoShort, type ShortParts } from "@/lib/clip-short";
 import { pictureMoment } from "@/lib/clip-studio";
 import { isUploads, needsVideo } from "@/lib/clip-uploads";
-import { warmFacecamFinder } from "@/lib/facecam-find";
+import { cameraIsTheStream, warmFacecamFinder } from "@/lib/facecam-find";
+import { inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import { eraseOldDrafts, keepDraft } from "@/projects";
 
+import { AutoEditParts, type AutoEditPartsAsk } from "./auto-edit-parts";
 import { clipProject, joinClips } from "./clip-actions";
 import { Still } from "./clip-card";
 import { StoryboardThumb } from "./clip-list";
@@ -40,6 +43,8 @@ async function lookedAt(video: StreamVideo, clip: ClipEdit, signal: AbortSignal)
 const FETCHED = 0.92;
 /** Where the bar waits while the server cuts the clip, before any of it comes. */
 const CUTTING = 0.08;
+/** A short's part of the bar for getting the clip; the rest is for reading it. */
+const FETCHING = 0.4;
 /** Most clips open sooner, and Cancel would only flash by. */
 const SLOW_MS = 3000;
 
@@ -144,6 +149,10 @@ function OpeningScreen(props: {
 export function ClipOpening(props: {
   video: StreamVideo;
   clip: ClipEdit;
+  /** First makes it a finished short, or takes one back to the clip it was. */
+  make?: "short" | "clip";
+  /** Where the full editor doesn't run: called instead of opening it, once the clip is ready. */
+  onReady?(): void;
   update(change: (clip: ClipEdit) => void): void;
   /** Where the editor goes back to. */
   returnTo: string;
@@ -152,26 +161,63 @@ export function ClipOpening(props: {
   const navigate = useNavigate();
   const [failed, setFailed] = createSignal<string | null>(null);
   const [got, setGot] = createSignal(false);
+  /** How far the short is made, from 0 to 1. */
+  const [making, setMaking] = createSignal<number>();
   const empty = () => needsVideo(props.video, props.clip);
   /** A clip opened before may still have to be fetched again to make its project. */
-  const share = () => clipShare(props.video, props.clip) ?? (got() ? undefined : 0);
+  const share = () => {
+    if (making() !== undefined) return FETCHING + (1 - FETCHING) * making()!;
+    const fetched = clipShare(props.video, props.clip) ?? (got() ? undefined : 0);
+    return fetched !== undefined && props.make === "short" && !inEditor() ? FETCHING * fetched : fetched;
+  };
+  /** The editor makes it, where it's watched being made. */
+  const inEditor = () => props.make === "short" && !props.onReady && !props.clip.short;
   let work: AbortController | undefined;
+  /** What to make it with, asked first; the editor asks for itself. */
+  const [asking, setAsking] = createSignal<AutoEditPartsAsk | null>(null);
+  const [begun, setBegun] = createSignal(false);
+  let parts: ShortParts | undefined;
+  const ask = async () => {
+    const { mayBeValorant } = await import("./make-short");
+    const { video, clip } = props;
+    const source = clip.video ?? video;
+    const valorant = mayBeValorant(isUploads(video.id) ? null : source);
+    const titled = clip.hook.on && !clip.short?.hook;
+    const offer = SHORT_PARTS.filter((part) => {
+      if (part === "layout") return false;
+      if (part === "cuts") return valorant || cameraIsTheStream(source.game ?? "");
+      if (part === "title") return valorant && !titled;
+      return valorant || part === "opening" || part === "captions" || part === "shake";
+    });
+    setAsking({ offer, locked: clip.heard || !inGuestMode() ? [] : ["captions", "cuts"] });
+  };
 
   const open = async () => {
     work = new AbortController();
     const { signal } = work;
     setFailed(null);
+    setMaking(undefined);
     setGot(empty() || props.clip.looked);
     try {
       if (!empty() && !props.clip.looked) props.update(await lookedAt(props.video, props.clip, signal));
       signal.throwIfAborted();
+      if (props.make === "clip") props.update(undoShort);
+      if (props.make === "short" && !inEditor() && !empty()) {
+        setMaking(0);
+        const { shortOf } = await import("./make-short");
+        const change = await shortOf(props.video, props.clip, parts ?? EVERY_PART, setMaking, signal);
+        props.update(change);
+        track("clip_made_short", { kills: props.clip.killfeed?.kills.length ?? 0, talkers: props.clip.images?.filter((image) => image.on === "free").length ?? 0, ...clipLook(props.clip) });
+      }
+      setMaking(undefined);
       setGot(true);
+      if (props.onReady) return props.onReady();
       const made = await clipProject(props.video, props.clip, (project) => props.update((clip) => void (clip.project = project)), signal, "right", true);
       // Someone's own video was put here to be edited, so it's listed from the start.
       if (isUploads(props.video.id) || props.clip.file) await keepDraft(made.project.dir);
       signal.throwIfAborted();
       track("clip_opened_in_editor", clipLook(props.clip));
-      const state: ProjectRouteState = { returnTo: props.returnTo };
+      const state: ProjectRouteState = { returnTo: props.returnTo, ...(inEditor() ? { makeShort: true } : {}) };
       // In place of this address, which would only open the editor again on the way back.
       navigate(projectRoute(made.key), { replace: true, state });
     } catch (error) {
@@ -185,21 +231,35 @@ export function ClipOpening(props: {
   onMount(() => {
     track("clip_opened", { source: clipLook(props.clip).source, score: props.clip.score ?? undefined });
     void eraseOldDrafts().catch((error: unknown) => console.warn("[projects] couldn't erase old drafts", error));
+    if (props.make === "short" && !inEditor() && !empty()) return void ask();
+    setBegun(true);
     void open();
   });
   onCleanup(() => work?.abort());
 
+  const go = (chosen: ShortParts) => {
+    parts = chosen;
+    setAsking(null);
+    setBegun(true);
+    void open();
+  };
+
   return (
-    <OpeningScreen
-      video={props.video}
-      clip={props.clip}
-      title={props.clip.title || (empty() ? t("Untitled project") : t("Untitled clip"))}
-      doing={share() === undefined ? t("Opening the editor…") : t("Getting the clip…")}
-      share={share()}
-      failed={failed()}
-      onBack={props.onBack}
-      onRetry={() => void open()}
-    />
+    <>
+      <AutoEditParts ask={asking()} onGo={go} onClose={props.onBack} />
+      <Show when={begun()}>
+        <OpeningScreen
+          video={props.video}
+          clip={props.clip}
+          title={props.clip.title || (empty() ? t("Untitled project") : t("Untitled clip"))}
+          doing={making() !== undefined ? t("Editing your clip…") : share() === undefined ? t("Opening the editor…") : t("Getting the clip…")}
+          share={share()}
+          failed={failed()}
+          onBack={props.onBack}
+          onRetry={() => void open()}
+        />
+      </Show>
+    </>
   );
 }
 

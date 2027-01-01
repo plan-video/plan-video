@@ -4,15 +4,19 @@
 
 import { createComponent } from 'solid-js';
 import { expect, it, vi } from 'vitest';
-import { authoredElement, createRuntimeDocument } from '@plan.video/reconciler';
-import { Root, Source, createRuntimeWorld, getTextLook } from '@plan.video/runtime';
+import { authoredElement, createRuntimeDocument, renderAuthored } from '@plan.video/reconciler';
+import { Chars, ChildOf, Root, Source, TextRange, createRuntimeWorld, getEntityChildren, getTextLook } from '@plan.video/runtime';
 
 import { CAPTION_TEMPLATES } from '@/lib/caption-templates';
 import { HOOK_LOOKS } from '@/lib/clip-studio';
+import { hookText } from '@/lib/post-builder';
 import { NEW_OWN_STYLE, writtenLook, type OwnStyle } from '@/lib/text-styles';
 
-import { addHook, wearHookLook, wornHookLook } from './hook';
+import { getDocumentEditor } from './editor';
+import { addHook, hookMotion, wearHookLook, wornHookLook } from './hook';
 import { hookStyles, textStyles } from './title-styles';
+
+import type { Entity } from 'koota';
 
 // The runtime tells hosts apart by `instanceof`; there is no DOM here.
 for (const name of ['Element', 'HTMLElement', 'HTMLCanvasElement', 'HTMLImageElement', 'HTMLVideoElement']) vi.stubGlobal(name, class {});
@@ -70,4 +74,23 @@ it('offers every caption style in the Hook and Text tabs too', () => {
 		expect(drawn ?? hooks.includes(JSON.stringify(getTextLook(template.look)))).toBeTruthy();
 	}
 	for (const { look } of HOOK_LOOKS) expect(CAPTION_TEMPLATES.some((template) => template.look === look)).toBe(true);
+});
+
+it('keeps the colour on its word as the words around it are typed, until the word is gone', () => {
+	const world = createRuntimeWorld('hook accent');
+	createRuntimeDocument(world);
+	world.get(Root)!.add(Source({ value: 'root' }));
+	const editor = getDocumentEditor(world);
+	const coloured = (hook: Entity) =>
+		getEntityChildren(world, hook).flatMap((entity) => {
+			const range = entity.get(TextRange);
+			return range ? [hook.get(Chars)!.value.slice(range.start, range.end ?? undefined)] : [];
+		});
+	const [hook] = editor.insertElement(addHook(world, 'x')!.targetFor(ChildOf)!, () => renderAuthored(hookText({ text: '3 kills\nin one round', seconds: 3, look: 'heavy', motion: 'none', accent: { text: '3 kills', color: '#FFE14D' } })));
+	expect(coloured(hook!)).toEqual(['3 kills']);
+	expect(hookMotion(world, hook!)).toBe('none');
+	for (const [text, left] of [['3 kills\nin a row', '3 kills'], [' kills\nin a row', ' kills'], ['4 kills\nin a row', '4 kills'], ['in a row', undefined]] as const) {
+		editor.typeText(hook!, text);
+		expect(coloured(hook!)).toEqual(left ? [left] : []);
+	}
 });

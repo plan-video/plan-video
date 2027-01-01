@@ -23,6 +23,7 @@ import { newCaptionWords } from "@/components/sidebar-right/inspector/caption-ty
 import { t } from "@/lib/i18n";
 import { toast } from "somoto";
 
+import type { TranscriptWord } from "@plan.video/assets";
 import type { Entity } from "koota";
 
 /** The clips being listened to for captions of their own. The words join the video's captions once all are heard. */
@@ -133,6 +134,19 @@ export function useAutoCaptions() {
   const captionScene = (scene: Entity, template?: CaptionTemplate, clips?: readonly Entity[]): Promise<boolean> =>
     whenHoursLeft(() => (clips ? captionClipsNow(scene, new Set(clips), template) : captionSceneNow(scene, template)));
 
+  /** What's said in the video, without captions of it. Empty when it couldn't be heard: no hours left, or the person backed out. */
+  const sceneWords = async (scene: Entity): Promise<TranscriptWord[]> => {
+    let words: TranscriptWord[] = [];
+    await whenHoursLeft(async () => {
+      const tracks = await chooseCaptionTracks(await sceneAudioTracks(world, scene).catch(() => []));
+      if (tracks === null) return false;
+      const { transcript } = await hearClips(await speechClips(world, scene), tracks);
+      words = transcript.flatMap((segment) => segment.words);
+      return true;
+    }).catch((error: unknown) => void console.warn("[captions] the video couldn't be heard", error));
+    return words;
+  };
+
   /** Adds a typed line at the playhead, which moves to its end for the next one. */
   const captionLine = async (scene: Entity, text: string): Promise<boolean> => {
     const end = await writeLine(world, scene, text, (src) => insertFresh(scene, pickedCaptionStyle() ?? undefined, { src }));
@@ -141,5 +155,5 @@ export function useAutoCaptions() {
     return true;
   };
 
-  return { captionScene, captionLine };
+  return { captionScene, sceneWords, captionLine };
 }

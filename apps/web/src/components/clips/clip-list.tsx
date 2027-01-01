@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardPortal, HoverCardTrigger } from "@/components/ui/hover-card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { clipLength } from "@/lib/clip-cuts";
+import { canBeShort } from "@/lib/clip-short";
 import { clock, inMore, pictureMoment, viewerKey, type ClipEdit } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
@@ -74,6 +75,10 @@ type ClipListProps = {
   start?(bare: boolean): JSX.Element;
   /** Beside the stream itself: pictures to press and watch there, each with a button that calls `onEdit`. */
   onEdit?(id: string): void;
+  /** Makes a clip a finished short, and takes it back to the clip it was. */
+  onShort?(id: string): void;
+  onUndoShort?(id: string): void;
+  onViewerShort?(viewer: ViewerClip): void;
   /** The viewer's clip being watched there, by viewerKey. */
   activeViewer?: string;
   onEditViewer?(viewer: ViewerClip): void;
@@ -254,6 +259,18 @@ export function ClipList(props: ClipListProps) {
               <DropdownMenuItem tone="neutral" disabled={props.downloading?.includes(clip.id)} onSelect={() => props.onDownload?.([clip])}>
                 {t("Download")}
               </DropdownMenuItem>
+            </Show>
+            <Show when={props.onShort && canBeShort(clip)}>
+              <DropdownMenuItem tone="neutral" onSelect={() => props.onShort?.(clip.id)}>
+                {clip.short ? t("Auto-edit again") : t("Auto-edit")}
+              </DropdownMenuItem>
+            </Show>
+            <Show when={clip.short}>
+              <DropdownMenuItem tone="neutral" onSelect={() => props.onUndoShort?.(clip.id)}>
+                {t("Undo auto-edit")}
+              </DropdownMenuItem>
+            </Show>
+            <Show when={props.onEdit}>
               <DropdownMenuSeparator />
             </Show>
             <DropdownMenuItem tone="neutral" onSelect={() => setRenaming(clip.id)}>
@@ -291,6 +308,7 @@ export function ClipList(props: ClipListProps) {
         onPress={() => props.onOpen(clip.id)}
         onPeek={() => props.onPeek?.(clip.id)}
         onEdit={() => props.onEdit!(clip.id)}
+        onShort={props.onShort && !clip.short && canBeShort(clip) ? () => props.onShort!(clip.id) : undefined}
         onDownload={() => props.onDownload?.([clip])}
         downloading={props.downloading?.includes(clip.id)}
         menu={menuOf(clip, CARD_MENU)}
@@ -398,7 +416,7 @@ export function ClipList(props: ClipListProps) {
         </div>
       </div>
       <Show when={tab() === "viewers"}>
-        <ViewerList rows={viewerRows()} viewers={props.viewers} vod={props.vod} board={props.board} active={props.active} activeViewer={props.activeViewer} order={order()} onOpen={props.onOpen} onPeek={props.onPeek} onOpenViewer={props.onOpenViewer} onPeekViewer={props.onPeekViewer} onDuplicate={props.onDuplicate} onEdit={props.onEdit} onEditViewer={props.onEditViewer} onDownload={props.onDownload} downloading={props.downloading} ticks={ticks()} onTick={props.onDownload && tick} underBar={!!ticked().length} />
+        <ViewerList rows={viewerRows()} viewers={props.viewers} vod={props.vod} board={props.board} active={props.active} activeViewer={props.activeViewer} order={order()} onOpen={props.onOpen} onPeek={props.onPeek} onOpenViewer={props.onOpenViewer} onPeekViewer={props.onPeekViewer} onDuplicate={props.onDuplicate} onEdit={props.onEdit} onEditViewer={props.onEditViewer} onShort={props.onShort} onViewerShort={props.onViewerShort} onDownload={props.onDownload} downloading={props.downloading} ticks={ticks()} onTick={props.onDownload && tick} underBar={!!ticked().length} />
       </Show>
       <Show when={tab() === "found" && !sorted().length && !extras().length && !starting()}>
         <p class="px-4 py-8 text-center text-xs text-muted-foreground">{hiddenCount() ? t("Every clip here is hidden.") : props.empty ?? (props.projects ? t("No projects yet") : t("No clips here yet. Add one from the button above."))}</p>
@@ -552,6 +570,8 @@ function ViewerList(props: {
   onEdit?(id: string): void;
   activeViewer?: string;
   onEditViewer?(viewer: ViewerClip): void;
+  onShort?(id: string): void;
+  onViewerShort?(viewer: ViewerClip): void;
   onDownload?(clips: AnyClip[]): void;
   downloading?: string[];
   /** The ticked rows, by key. */
@@ -587,6 +607,7 @@ function ViewerList(props: {
                 onPress={() => (row.viewer ? props.onOpenViewer?.(row.viewer) : row.edit && props.onOpen(row.edit.id))}
                 onPeek={() => (row.viewer ? props.onPeekViewer?.(row.viewer) : row.edit && props.onPeek?.(row.edit.id))}
                 onEdit={() => (row.edit ? props.onEdit!(row.edit.id) : row.viewer && props.onEditViewer?.(row.viewer))}
+                onShort={props.onShort && !row.edit?.short ? () => (row.edit ? props.onShort!(row.edit.id) : row.viewer && props.onViewerShort?.(row.viewer)) : undefined}
                 onDownload={() => props.onDownload?.([row.edit ?? row.viewer!])}
                 downloading={props.downloading?.includes(row.key)}
                 ticked={props.ticks.includes(row.key)}

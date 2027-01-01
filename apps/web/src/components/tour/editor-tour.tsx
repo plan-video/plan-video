@@ -138,6 +138,8 @@ type TourState = "welcome" | number | null;
 
 const [tour, setTour] = createSignal<TourState>(null);
 
+export const tourShown = () => tour() !== null;
+
 export function startEditorTour(): void {
   setTour("welcome");
 }

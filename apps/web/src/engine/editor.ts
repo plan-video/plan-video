@@ -2,11 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Active, Background, Chars, colorToHex, Computed, Constraint, DEFAULT_BACKGROUND, FrameRate, framesToSeconds, getActiveEntity, getEntityChildren, getEntityTree, getIntrinsicPaint, getParentEntity, getEntityBounds, getNextName, getTimelineOrigin, isScene, isText, Loop, PaintType, Position, Root, Selected, Sequential, setActive, Size, Source, Stage } from '@plan.video/runtime';
+import { Active, Background, Chars, colorToHex, Computed, Constraint, DEFAULT_BACKGROUND, FrameRate, framesToSeconds, getActiveEntity, getEntityChildren, getEntityTree, getIntrinsicPaint, getParentEntity, getEntityBounds, getNextName, getTimelineOrigin, isScene, isText, Loop, PaintType, Position, Root, Selected, Sequential, setActive, Size, Source, Stage, TextRange } from '@plan.video/runtime';
 import { isAssetRef, isPropValue, serializeAssetRef, SOURCE_ATTR } from '@plan.video/jsx';
 import { createRoot } from 'solid-js';
 
 import { authoredElement, authoredTree, getRuntimeDocument, insert, isSceneNode, renderAuthored, withDocument } from '@plan.video/reconciler';
+
+import { rangeAfterTyping } from '@/lib/typed-range';
 
 import { findInspectEntry } from './inspect';
 import { findEmptyPlacement } from './placement';
@@ -350,6 +352,20 @@ export class DocumentEditor {
 		if (source) {
 			this.emit({ kind: 'text', source, value: text, previous });
 		}
+	}
+
+	/** `editText` for what a person types: a word in a colour of its own keeps it as the words around it change, and loses it once it's gone. */
+	public typeText(entity: Entity, text: string): void {
+		if (!entity.isAlive()) return;
+		const before = entity.get(Chars)?.value ?? '';
+		for (const range of getEntityChildren(this.world, entity)) {
+			const { start, end } = range.get(TextRange) ?? {};
+			if (start === undefined || end === undefined || end === null) continue;
+			const next = rangeAfterTyping(before, text, { start, end });
+			if (!next) this.remove(range);
+			else for (const side of ['start', 'end'] as const) if (next[side] !== { start, end }[side]) this.editProperty(range, side, next[side]);
+		}
+		this.editText(entity, text);
 	}
 
 	/**

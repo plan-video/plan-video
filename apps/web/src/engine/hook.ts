@@ -130,7 +130,7 @@ export function wearHookLook(world: World, hook: Entity, wear: TitleWear, looks:
 		if ((props[name] ?? false) !== value) editor.editProperty(hook, name, value);
 	}
 	const parts = partsOf(world, hook);
-	for (const part of parts) if (LOOK_TAGS.has(part.tag)) editor.remove(part.entity);
+	for (const part of parts) if (LOOK_TAGS.has(part.tag) || part.tag === 'textRange') editor.remove(part.entity);
 	const anchor = parts.find((part) => !LOOK_TAGS.has(part.tag))?.entity;
 	for (const child of node.children) if (LOOK_TAGS.has(child.tag)) editor.insertElement(hook, () => renderAuthored(child), anchor);
 	editor.select(hook);
@@ -143,6 +143,7 @@ export function hookMotion(world: World, hook: Entity): HookMotion | null {
 	const parts = partsOf(world, hook).filter(isMotion);
 	if (parts.some((part) => part.tag === 'keyframeTrack' && part.props.property === 'blur')) return 'drop';
 	const type = parts.find((part) => part.tag === 'animation' && part.props.phase !== 'out')?.props.type;
+	if (!parts.length) return 'none';
 	return ({ pop: 'pop', slideDown: 'slide', appearWord: 'words', fade: 'fade' } as Record<string, HookMotion>)[String(type)] ?? null;
 }
 
@@ -153,6 +154,14 @@ export function setHookMotion(world: World, hook: Entity, motion: HookMotion): v
 	for (const part of partsOf(world, hook)) if (isMotion(part)) editor.remove(part.entity);
 	for (const child of node.children) if (isMotion(child)) editor.insertElement(hook, () => renderAuthored(child));
 	if (motion !== 'drop') removeHookSounds(world);
+}
+
+/** Its size before the look's own, as a new hook's is given, and its highlighted words' colour. */
+export function hookSizeAndColor(world: World, hook: Entity, wear: TitleWear | null): { size?: number; color?: string } {
+	const fontSize = Number(authoredElement(hook)?.props.fontSize);
+	const { width = 1080, height = 1920 } = sceneOf(world)?.get(Computed) ?? {};
+	const color = partsOf(world, hook).find(({ tag }) => tag === 'textRange')?.props.color;
+	return { ...(fontSize && wear ? { size: (fontSize / sizeOf(wear)) * (1080 / Math.min(width, height)) } : {}), ...(typeof color === 'string' ? { color } : {}) };
 }
 
 export const hasHookSounds = (world: World) => dropSounds(world).length > 0;

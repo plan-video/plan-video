@@ -235,15 +235,15 @@ const subtleName = (template: CaptionTemplate): SubtleStyleName | null =>
   template.preset in SUBTLE_STYLES ? (template.preset as SubtleStyleName) : null;
 
 /** Plays `template` on `words` at `time()`; draws only when the pose changes and while on screen. */
-export function CaptionTemplateLook(props: { template: CaptionTemplate; words: string[]; time: () => number }) {
+export function CaptionTemplateLook(props: { template: CaptionTemplate; words: string[]; time: () => number; /** Over a picture, so without a ground of its own. */ bare?: boolean }) {
   return (
     <Show when={subtleName(props.template)} fallback={<LookMotionLook {...props} />}>
-      {(name) => <SubtleTemplateLook name={name()} words={props.words} wordSeconds={CAPTION_WORD_SECONDS} time={props.time} />}
+      {(name) => <SubtleTemplateLook name={name()} words={props.words} wordSeconds={CAPTION_WORD_SECONDS} time={props.time} bare={props.bare} />}
     </Show>
   );
 }
 
-function LookMotionLook(props: { template: CaptionTemplate; words: string[]; time: () => number }) {
+function LookMotionLook(props: { template: CaptionTemplate; words: string[]; time: () => number; bare?: boolean }) {
   const world = useWorld();
   let canvas!: HTMLCanvasElement;
   const [size, setSize] = createSignal({ width: 0, height: 0 });
@@ -254,7 +254,7 @@ function LookMotionLook(props: { template: CaptionTemplate; words: string[]; tim
     const resize = new ResizeObserver(([entry]) => {
       if (entry) setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
     });
-    const seen = new IntersectionObserver(([entry]) => setVisible(entry?.isIntersecting ?? false));
+    const seen = new IntersectionObserver((entries) => setVisible(entries.at(-1)?.isIntersecting ?? false));
     resize.observe(canvas);
     seen.observe(canvas);
     onCleanup(() => {
@@ -278,8 +278,9 @@ function LookMotionLook(props: { template: CaptionTemplate; words: string[]; tim
     const { width, height } = size();
     if (!width || !height) return;
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
+    const next = { width: Math.round(width * dpr), height: Math.round(height * dpr) };
+    // Set to the size it has, it would still be wiped.
+    if (canvas.width !== next.width || canvas.height !== next.height) Object.assign(canvas, next);
   });
 
   let drawn = "";
@@ -306,7 +307,7 @@ function LookMotionLook(props: { template: CaptionTemplate; words: string[]; tim
 
   return (
     <>
-      <LightGround when={isBlack(getTextLook(props.template.look)?.box) || (props.template.preset === "box" && isBlack(props.template.colors?.[0]))} />
+      <LightGround when={!props.bare && (isBlack(getTextLook(props.template.look)?.box) || (props.template.preset === "box" && isBlack(props.template.colors?.[0])))} />
       <canvas ref={canvas} aria-hidden="true" class="absolute inset-0 size-full" />
     </>
   );
