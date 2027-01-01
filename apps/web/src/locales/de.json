@@ -5729,5 +5729,21 @@
   "Arcade": "Arcade",
   "Silent punch": "Stiller Punch",
   "Double tap": "Doppelschlag",
-  "Rewind": "Zurückspulen"
+  "Rewind": "Zurückspulen",
+  "Auto-publish": "Auto-Veröffentlichen",
+  "Split each stream is set to Myself, so streams wait for you to cut them.": "„Jeden Stream aufteilen“ steht auf „Selbst“, also warten Streams, bis du sie schneidest.",
+  "Publishes once it's transcribed": "Wird veröffentlicht, sobald er transkribiert ist",
+  "Publishes when it ends": "Wird veröffentlicht, sobald er endet",
+  "Couldn't publish by itself": "Konnte nicht von selbst veröffentlicht werden",
+  "Auto-publish {name}": "{name} automatisch veröffentlichen",
+  "Goes up as": "Geht online als",
+  "Publish every new stream by itself": "Jeden neuen Stream von selbst veröffentlichen",
+  "Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.": "Jeder Stream, der ab jetzt endet, geht von selbst auf YouTube, ohne dass du VOD Studio öffnest, mit dem Titel und der Beschreibung von oben. Jeder zählt als einer der Streams in deinem Plan.",
+  "Pick the YouTube channel videos go to.": "Wähle den YouTube-Kanal, auf den die Videos gehen.",
+  "“{title}” couldn't go up by itself: {reason} It's in the stream's videos, to publish yourself.": "„{title}“ konnte nicht von selbst online gehen: {reason} Es liegt bei den Videos des Streams, damit du es selbst veröffentlichst.",
+  "{count, plural, one {# video goes} other {# videos go}} up once the stream is transcribed.": "{count, plural, one {# Video geht} other {# Videos gehen}} online, sobald der Stream transkribiert ist.",
+  "Next: {name}'s next stream, once it ends.": "Als Nächstes: der nächste Stream von {name}, sobald er endet.",
+  "Last: “{title}”, {day}": "Zuletzt: „{title}“, {day}",
+  "YouTube's own": "Von YouTube",
+  "Each new stream goes up on YouTube by itself, once it ends.": "Jeder neue Stream geht von selbst auf YouTube, sobald er endet."
 }

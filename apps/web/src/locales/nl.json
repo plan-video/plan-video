@@ -5729,5 +5729,21 @@
   "Arcade": "Arcade",
   "Silent punch": "Stille punch",
   "Double tap": "Dubbele tik",
-  "Rewind": "Terugspoelen"
+  "Rewind": "Terugspoelen",
+  "Auto-publish": "Automatisch publiceren",
+  "Split each stream is set to Myself, so streams wait for you to cut them.": "'Elke stream opsplitsen' staat op 'Zelf', dus streams wachten tot je ze knipt.",
+  "Publishes once it's transcribed": "Wordt gepubliceerd zodra hij is uitgeschreven",
+  "Publishes when it ends": "Wordt gepubliceerd zodra hij stopt",
+  "Couldn't publish by itself": "Kon niet vanzelf worden gepubliceerd",
+  "Auto-publish {name}": "{name} automatisch publiceren",
+  "Goes up as": "Gaat online als",
+  "Publish every new stream by itself": "Elke nieuwe stream vanzelf publiceren",
+  "Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.": "Elke stream die vanaf nu eindigt, gaat vanzelf naar YouTube zonder dat je VOD Studio opent, met de titel en beschrijving hierboven. Elke telt als een van de streams in je abonnement.",
+  "Pick the YouTube channel videos go to.": "Kies het YouTube-kanaal waar de video's naartoe gaan.",
+  "“{title}” couldn't go up by itself: {reason} It's in the stream's videos, to publish yourself.": "‘{title}’ kon niet vanzelf online: {reason} Hij staat bij de video's van de stream, zodat je hem zelf kunt publiceren.",
+  "{count, plural, one {# video goes} other {# videos go}} up once the stream is transcribed.": "{count, plural, one {# video gaat} other {# video's gaan}} online zodra de stream is uitgeschreven.",
+  "Next: {name}'s next stream, once it ends.": "Volgende: de volgende stream van {name}, zodra die stopt.",
+  "Last: “{title}”, {day}": "Laatst: ‘{title}’, {day}",
+  "YouTube's own": "Die van YouTube",
+  "Each new stream goes up on YouTube by itself, once it ends.": "Elke nieuwe stream gaat vanzelf naar YouTube, zodra hij stopt."
 }

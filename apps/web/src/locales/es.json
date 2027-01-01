@@ -5729,5 +5729,21 @@
   "Arcade": "Arcade",
   "Silent punch": "Golpe mudo",
   "Double tap": "Doble toque",
-  "Rewind": "Rebobinar"
+  "Rewind": "Rebobinar",
+  "Auto-publish": "Publicación automática",
+  "Split each stream is set to Myself, so streams wait for you to cut them.": "«Dividir cada directo» está en «A mano», así que los directos esperan a que los cortes.",
+  "Publishes once it's transcribed": "Se publica cuando se transcriba",
+  "Publishes when it ends": "Se publica cuando termine",
+  "Couldn't publish by itself": "No se pudo publicar solo",
+  "Auto-publish {name}": "Publicación automática de {name}",
+  "Goes up as": "Se sube como",
+  "Publish every new stream by itself": "Publicar cada directo nuevo automáticamente",
+  "Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.": "Cada directo que termine a partir de ahora se sube a YouTube sin que abras VOD Studio, con el título y la descripción de arriba. Cada uno cuenta como uno de los directos de tu plan.",
+  "Pick the YouTube channel videos go to.": "Elige el canal de YouTube al que van los vídeos.",
+  "“{title}” couldn't go up by itself: {reason} It's in the stream's videos, to publish yourself.": "«{title}» no se pudo subir solo: {reason} Está en los vídeos del directo, para que lo publiques tú.",
+  "{count, plural, one {# video goes} other {# videos go}} up once the stream is transcribed.": "{count, plural, one {# vídeo se sube} other {# vídeos se suben}} cuando se transcriba el directo.",
+  "Next: {name}'s next stream, once it ends.": "Siguiente: el próximo directo de {name}, cuando termine.",
+  "Last: “{title}”, {day}": "Último: «{title}», {day}",
+  "YouTube's own": "La de YouTube",
+  "Each new stream goes up on YouTube by itself, once it ends.": "Cada directo nuevo se sube a YouTube solo, cuando termina."
 }

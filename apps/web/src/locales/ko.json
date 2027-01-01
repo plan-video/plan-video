@@ -5729,5 +5729,21 @@
   "Arcade": "아케이드",
   "Silent punch": "무음 펀치",
   "Double tap": "더블 탭",
-  "Rewind": "되감기"
+  "Rewind": "되감기",
+  "Auto-publish": "자동 게시",
+  "Split each stream is set to Myself, so streams wait for you to cut them.": "'방송 나누기'가 '직접'으로 되어 있어서, 방송은 직접 자를 때까지 기다려요.",
+  "Publishes once it's transcribed": "대본으로 옮긴 뒤 게시돼요",
+  "Publishes when it ends": "끝나면 게시돼요",
+  "Couldn't publish by itself": "자동으로 게시하지 못했어요",
+  "Auto-publish {name}": "{name} 자동 게시",
+  "Goes up as": "게시 방식",
+  "Publish every new stream by itself": "새 방송마다 자동으로 게시",
+  "Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.": "지금부터 끝나는 방송은 VOD Studio를 열지 않아도 위의 제목과 설명으로 YouTube에 올라가요. 하나당 요금제의 방송 하나로 계산돼요.",
+  "Pick the YouTube channel videos go to.": "동영상을 올릴 YouTube 채널을 고르세요.",
+  "“{title}” couldn't go up by itself: {reason} It's in the stream's videos, to publish yourself.": "‘{title}’을(를) 자동으로 올리지 못했어요: {reason} 방송의 동영상에 있으니 직접 게시할 수 있어요.",
+  "{count, plural, one {# video goes} other {# videos go}} up once the stream is transcribed.": "{count, plural, other {동영상 #개}}는 방송을 대본으로 옮긴 뒤 올라가요.",
+  "Next: {name}'s next stream, once it ends.": "다음: {name}의 다음 방송, 끝나면 바로.",
+  "Last: “{title}”, {day}": "마지막: ‘{title}’, {day}",
+  "YouTube's own": "YouTube 기본값",
+  "Each new stream goes up on YouTube by itself, once it ends.": "새 방송은 끝나면 자동으로 YouTube에 올라가요."
 }

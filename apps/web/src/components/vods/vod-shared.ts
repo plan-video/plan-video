@@ -6,7 +6,7 @@ import { createContext, useContext } from "solid-js";
 
 import { appRoute } from "@/hooks/use-project-route";
 import { intlLocale, t } from "@/lib/i18n";
-import { broadcastDetail, frameOf, pictureOf, type BroadcastDetail, type VodChannel, type VodMoment, type VodPart, type VodSettings, type VodStream, type TitleFacts } from "@/lib/vod-studio";
+import { broadcastDetail, frameOf, pictureOf, type BroadcastDetail, type VodChannel, type VodMoment, type VodPart, type VodPrivacy, type VodSettings, type VodStream, type TitleFacts } from "@/lib/vod-studio";
 
 import type { Storyboard } from "@/lib/stream-clips";
 import { faceFor, type StreamFace } from "@/lib/vod-faces";
@@ -33,6 +33,8 @@ export type VodContext = {
   showFaces(faces: StreamFace[], channel: string): void;
   /** Has every new stream of theirs split, transcribed and searched for moments (`automatic`), or stops that. */
   autoScan(channel: VodChannel, on: boolean): Promise<void>;
+  /** Has every stream of theirs that ends from now on sent to YouTube by itself, as `publish`, or stops that (null). */
+  autoPublish(channel: VodChannel, publish: VodPrivacy | null): Promise<void>;
   remove(channel: VodChannel): Promise<void>;
   allowance(): number;
   /** What's left of it. */
@@ -201,6 +203,7 @@ export function stateOf(part: VodPart): string {
     case "dismissed":
       return t("Dismissed");
     default:
-      return t("Ready to publish");
+      // A part Auto-publish couldn't send says why (in English, from the database).
+      return part.auto ? t("Publishes once it's transcribed") : part.error || t("Ready to publish");
   }
 }

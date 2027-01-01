@@ -5729,5 +5729,21 @@
   "Arcade": "アーケード",
   "Silent punch": "無音パンチ",
   "Double tap": "ダブルタップ",
-  "Rewind": "巻き戻し"
+  "Rewind": "巻き戻し",
+  "Auto-publish": "自動公開",
+  "Split each stream is set to Myself, so streams wait for you to cut them.": "「配信の分割方法」が「自分で」なので、配信はカットされるまで待ちます。",
+  "Publishes once it's transcribed": "文字起こし後に公開されます",
+  "Publishes when it ends": "終わると公開されます",
+  "Couldn't publish by itself": "自動公開できませんでした",
+  "Auto-publish {name}": "{name}の自動公開",
+  "Goes up as": "公開方法",
+  "Publish every new stream by itself": "新しい配信を毎回自動で公開",
+  "Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.": "これから終わる配信は、VOD Studio を開かなくても、上のタイトルと説明で YouTube に公開されます。1 本ごとにプランの配信 1 本として数えられます。",
+  "Pick the YouTube channel videos go to.": "動画を公開する YouTube チャンネルを選んでください。",
+  "“{title}” couldn't go up by itself: {reason} It's in the stream's videos, to publish yourself.": "「{title}」は自動で公開できませんでした：{reason} 配信の動画に残っているので、自分で公開できます。",
+  "{count, plural, one {# video goes} other {# videos go}} up once the stream is transcribed.": "{count, plural, other {# 本の動画}}は配信の文字起こし後に公開されます。",
+  "Next: {name}'s next stream, once it ends.": "次：{name}の次の配信、終わり次第。",
+  "Last: “{title}”, {day}": "前回：「{title}」、{day}",
+  "YouTube's own": "YouTube の自動選択",
+  "Each new stream goes up on YouTube by itself, once it ends.": "新しい配信は終わると自動で YouTube に公開されます。"
 }

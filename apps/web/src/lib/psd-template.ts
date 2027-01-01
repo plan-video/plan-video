@@ -7,6 +7,7 @@
 // layers are shown or hidden; everything else stays as the designer made it.
 
 import { adjusterOf, type Adjustment } from "@/lib/adjustments";
+import { newCanvas } from "@/lib/draw-env";
 import { deviceLink, lookUp, lookupTable } from "@/lib/icc-link";
 
 export type Box = { x: number; y: number; w: number; h: number };
@@ -255,7 +256,7 @@ const SLANT = -0.21;
 let ruler: CanvasRenderingContext2D | null = null;
 /** `text`, slanted or not, set in the page's `family` with its ink middled on `x`, `y`, and the box that ink fills; null when it has none. */
 export function laidOut<T extends PsdText>(text: T, slanted: boolean, family: string, { x, y }: { x: number; y: number }): { text: T; place: Box } | null {
-  ruler ??= document.createElement("canvas").getContext("2d")!;
+  ruler ??= newCanvas().getContext("2d")!;
   ruler.font = `${text.size}px "${family}"`;
   ruler.textAlign = text.align;
   const slant = slanted ? SLANT : 0;
@@ -589,7 +590,7 @@ export function painterOf(design: PsdDesign, { sheets, own: pictures }: PsdPictu
   };
 
   const surface = (): Surface => {
-    const canvas = document.createElement("canvas");
+    const canvas = newCanvas();
     canvas.width = w;
     canvas.height = h;
     const context = canvas.getContext("2d", { willReadFrequently: readable })!;
@@ -722,7 +723,7 @@ export function painterOf(design: PsdDesign, { sheets, own: pictures }: PsdPictu
     const key = [sheet.src, sx, sy, w, h].join();
     let mask = fills.get(key);
     if (mask === undefined) {
-      const canvas = document.createElement("canvas");
+      const canvas = newCanvas();
       [canvas.width, canvas.height] = [w, h];
       const context = canvas.getContext("2d", { willReadFrequently: true })!;
       context.drawImage(sheet, sx, sy, w, h, 0, 0, w, h);
@@ -866,7 +867,7 @@ const BLUR = 0.8;
 /** Where `shape` has any ink, found on a copy an eighth its size and rounded out to cover it. */
 function inkOf(shape: HTMLCanvasElement): Box | null {
   const by = 8;
-  const small = document.createElement("canvas");
+  const small = newCanvas();
   [small.width, small.height] = [Math.ceil(shape.width / by), Math.ceil(shape.height / by)];
   const paint = small.getContext("2d", { willReadFrequently: true })!;
   paint.drawImage(shape, 0, 0, small.width, small.height);
@@ -893,7 +894,7 @@ function cast(shape: HTMLCanvasElement, shadow: PsdShadow, scale: number): { can
   const w = Math.min(shape.width, ink.x + ink.w + reach) - x;
   const h = Math.min(shape.height, ink.y + ink.h + reach) - y;
   if (w <= 0 || h <= 0) return null;
-  const grown = document.createElement("canvas");
+  const grown = newCanvas();
   [grown.width, grown.height] = [w, h];
   const thick = grown.getContext("2d")!;
   // Copies round two circles, so thin parts thicken evenly.
@@ -902,7 +903,7 @@ function cast(shape: HTMLCanvasElement, shadow: PsdShadow, scale: number): { can
     for (let step = 0; step < count; step++) thick.drawImage(shape, Math.cos((step / count) * 2 * Math.PI) * around - x, Math.sin((step / count) * 2 * Math.PI) * around - y);
   }
   thick.drawImage(shape, -x, -y);
-  const out = document.createElement("canvas");
+  const out = newCanvas();
   [out.width, out.height] = [w, h];
   const paint = out.getContext("2d", { willReadFrequently: !!shadow.range && shadow.range < 1 })!;
   // Only the shadow lands: the shape is drawn out of sight and its shadow offset back. Safari's canvas has no `filter`.
@@ -928,7 +929,7 @@ type Side = "top" | "left" | "bottom" | "right";
 /** Lights the edges of a shape that face `rim`'s light, but not the sides in `open`, where the shape goes on unseen. */
 function lightRim({ canvas, context }: Surface, rim: PsdRim, scale: number, open: Partial<Record<Side, number>>): void {
   const made = () => {
-    const one = document.createElement("canvas");
+    const one = newCanvas();
     [one.width, one.height] = [canvas.width, canvas.height];
     return { canvas: one, context: one.getContext("2d")! };
   };

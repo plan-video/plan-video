@@ -95,7 +95,7 @@ export function VideoList(props: { desk: Desk; position(): number; onPress(id: s
                 faded={part().state === "dismissed"}
                 progress={part().state === "cutting" ? (part().progress ?? 0) : null}
                 facts={
-                  <Show when={part().state !== "suggested" && part().state !== "dismissed"} fallback={stretchOf(shown().start, shown().end)}>
+                  <Show when={(part().state !== "suggested" || part().auto || part().error) && part().state !== "dismissed"} fallback={stretchOf(shown().start, shown().end)}>
                     <Show when={status().clock}>
                       <Icon name="clock" class="size-3 shrink-0" />
                     </Show>
@@ -113,7 +113,7 @@ export function VideoList(props: { desk: Desk; position(): number; onPress(id: s
                     </Button>
                   </Match>
                   <Match when={isReady(part())}>
-                    <Show when={part().state === "failed" && part().error}>{(why) => <p class="text-[11px] leading-4 text-pretty text-destructive">{why()}</p>}</Show>
+                    <Show when={(part().state === "failed" || part().state === "suggested") && part().error}>{(why) => <p class="text-[11px] leading-4 text-pretty text-destructive">{why()}</p>}</Show>
                     <Row label={t("Name")}>
                       <input
                         class={cx(FIELD, "px-2 pointer-coarse:h-9")}
