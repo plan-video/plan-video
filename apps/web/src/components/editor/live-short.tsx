@@ -72,8 +72,8 @@ export function useShort() {
 }
 
 type StepId = "layout" | "watch" | "cuts" | "hook" | "kills" | "teammates" | "captions";
-/** `share`: how much of it is done. `tally`: the same, in words. */
-type Step = { id: StepId; state: "next" | "now" | "done"; share: number; tally: string };
+/** `share`: how much of it is done. */
+type Step = { id: StepId; state: "next" | "now" | "done"; share: number };
 
 /** On the cursor, for what it puts in or takes out. */
 const STEPS: Partial<Record<StepId, string>> = {
@@ -165,11 +165,12 @@ export function LiveShort() {
   };
 
   const begin = (id: StepId) => setSteps((step) => step.id === id, "state", "now");
-  const tally = (id: StepId, share: number, text: string) => setSteps((step) => step.id === id, { share, tally: text });
-  const counted = (id: StepId, count: number, all: number) => tally(id, count / all, t("{count} of {total}", { count, total: all }));
+  const reach = (id: StepId, share: number) => setSteps((step) => step.id === id, "share", share);
   /** Also for one there turned out to be nothing to do for. */
   const done = (id: StepId) => setSteps((step) => step.id === id, { state: "done", share: 1 });
   const doing = () => steps.find((step) => step.state === "now");
+  /** Of the whole edit: some steps run side by side, and some turn out to have nothing to do. */
+  const progress = () => steps.reduce((sum, step) => sum + PARTS[step.id] * step.share, 0) / steps.reduce((sum, step) => sum + PARTS[step.id], 0);
 
   // The panels glide to new sizes when the frame changes shape.
   let following = 0;
@@ -235,7 +236,7 @@ export function LiveShort() {
     const unlaid = (parts.layout && shorter.needsLayout(world)) || !!looks.layout;
     const watching = reading || captions || listens || (captioned && parts.cuts);
     const ahead: StepId[] = [...(unlaid ? (["layout"] as const) : []), ...(watching ? (["watch"] as const) : []), ...(parts.cuts ? (["cuts"] as const) : []), ...(parts.opening || parts.title ? (["hook"] as const) : []), ...(valorant && parts.kills ? (["kills"] as const) : []), ...(valorant && parts.teammates && parts.captions && (captioned || captions) ? (["teammates"] as const) : []), ...(captions ? (["captions"] as const) : [])];
-    setSteps(ahead.map((id) => ({ id, state: "next", share: 0, tally: "" })));
+    setSteps(ahead.map((id) => ({ id, state: "next", share: 0 })));
     const button = document.querySelector("[data-make-short]")?.getBoundingClientRect() ?? new DOMRect(window.innerWidth / 2, window.innerHeight / 2);
     setCursor({ x: button.left + button.width / 2, y: button.top + button.height / 2, ms: 0, shown: true, down: false });
     editor.select([]);
@@ -280,7 +281,7 @@ export function LiveShort() {
         speed += (Math.min(fastest, wanted) - speed) * Math.min(1, passed * 0.005);
         at = Math.min(1, at + speed * passed);
         seek(at * length);
-        tally("watch", at, `${Math.round(at * 100)}%`);
+        reach("watch", at);
         if (!still) setCursor({ ...onRuler(at * length), ms: 0, shown: true, down: true });
       }
       press(false);
@@ -355,7 +356,7 @@ export function LiveShort() {
         await cutSceneSeconds(world, scene, [[from, to]], options);
         check();
         gone += to - from;
-        counted("cuts", index + 1, cuts.length);
+        reach("cuts", (index + 1) / Math.min(cuts.length, SHOWN_CUTS));
         // It closes along with the gap.
         setBand((box) => box && { ...box, full: false });
         await travel({ x: left, y }, BAND_MS);
@@ -376,7 +377,7 @@ export function LiveShort() {
     const { pieces, settleCaptions } = await shorter.shortPieces(world, scene, made, files, fresh || unlaid, parts.opening ? looks : { ...looks, opening: undefined }, halfAt);
     signal.throwIfAborted();
     const pace = Math.min(1, MOST_REPEATING_MS / (pieces.length * PIECE_MS));
-    const place = async (piece: ShortPiece) => {
+    const place = async (piece: ShortPiece, landed: () => void) => {
       const box = onScreen(piece.box);
       const url = piece.file && URL.createObjectURL(piece.file);
       try {
@@ -385,6 +386,7 @@ export function LiveShort() {
         press(true);
         await piece.put();
         check();
+        landed();
         // Its own picture is up before the carried one goes.
         await wait(70);
         press(false);
@@ -405,8 +407,8 @@ export function LiveShort() {
       }
       begin(id);
       for (const [index, piece] of own.entries()) {
-        await place(piece);
-        if (kind !== "hook") counted(id, index + 1, own.length);
+        await place(piece, () => reach(id, (index + 0.5) / own.length));
+        reach(id, (index + 1) / own.length);
       }
       done(id);
     }
@@ -562,20 +564,10 @@ export function LiveShort() {
                       {(id) => <span class="col-start-1 row-start-1" ref={(words) => playEnter(words, 5, { ms: 200 })}>{t(SAYS[id])}</span>}
                     </Show>
                   </span>
-                  <div class="flex min-w-0 flex-1 gap-1" aria-hidden="true">
-                    <For each={steps}>
-                      {(step) => (
-                        <span class="h-1 overflow-hidden rounded-full bg-foreground/10" style={{ flex: PARTS[step.id] }}>
-                          <span
-                            class="block size-full origin-left rounded-full bg-primary"
-                            classList={{ "transition-transform duration-300 ease-out": step.id !== "watch" }}
-                            style={{ transform: `scaleX(${step.share})` }}
-                          />
-                        </span>
-                      )}
-                    </For>
-                  </div>
-                  <span class="w-12 shrink-0 text-right text-muted-foreground tabular-nums">{doing()?.tally}</span>
+                  <span class="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
+                    <span class="block size-full origin-left rounded-full bg-primary transition-transform duration-300 ease-out" style={{ transform: `scaleX(${progress()})` }} />
+                  </span>
+                  <span class="w-9 shrink-0 text-right text-muted-foreground tabular-nums">{Math.floor(progress() * 100 + 1e-6)}%</span>
                   <Button variant="secondary" class="h-7 shrink-0 px-2.5" onClick={() => work?.abort()}>
                     {t("Stop")}
                   </Button>
