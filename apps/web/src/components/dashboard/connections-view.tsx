@@ -172,7 +172,7 @@ export function createConnectFlow(options: { onUpgrade?(): void } = {}) {
     if (!id || activeScope() || !accountsFull(id)) return false;
     toast.error(t("All your social accounts are in use"), {
       description: t("Your plan connects {count} social accounts. Disconnect one, or get more to connect another.", { count: accountsLimit()! }),
-      action: { label: auth.accessLevel() >= 4 ? t("Add accounts") : t("Upgrade"), onClick: upgrade },
+      action: { label: auth.accessLevel() > 1 ? t("Add accounts") : t("Upgrade"), onClick: upgrade },
     });
     return true;
   };

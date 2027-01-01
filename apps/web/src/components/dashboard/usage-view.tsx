@@ -224,7 +224,14 @@ export function DashboardUsageView() {
       <PostsSection network={network} onRetry={() => void refetch()} />
 
       <Show when={!CLOSED_VIEWS.includes("clips") && (scans.loading || scans.latest)}>
-        <DashboardSurfaceSection title="Clip Studio" description={t("Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.")}>
+        <DashboardSurfaceSection
+          title={scans.latest?.shared ? t("Streams") : "Clip Studio"}
+          description={
+            scans.latest?.shared
+              ? t("Shared by Clip Studio and VOD Studio. A stream used in both counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.")
+              : t("Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.")
+          }
+        >
           <Show when={scans.latest} fallback={<Pending />}>
             {(now) => (
               <>
@@ -247,7 +254,7 @@ export function DashboardUsageView() {
         </DashboardSurfaceSection>
       </Show>
 
-      <Show when={!CLOSED_VIEWS.includes("vods") && (vods.loading || vods.latest)}>
+      <Show when={!CLOSED_VIEWS.includes("vods") && !(vods.latest?.shared && scans.latest?.shared) && (vods.loading || vods.latest)}>
         <DashboardSurfaceSection title="VOD Studio" description={t("A stream counts once, however many videos it's split into.")}>
           <Show when={vods.latest} fallback={<Pending />}>
             {(now) => (

@@ -18,7 +18,7 @@ export const WITHIN_MS = 30 * 24 * 60 * 60_000;
 /** The pictures' folder in /email/comeback (apps/web/public). A changed picture goes in a new folder. */
 const PICTURES = 1;
 
-const PERKS = ["30 streams a month or more in Clip Studio", "Unlimited posts", "4K video, without the watermark", "Cancel anytime"];
+const PERKS = ["20 streams a month or more, for Clip Studio and VOD Studio", "Unlimited posts", "4K video, without the watermark", "Cancel anytime"];
 
 const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 

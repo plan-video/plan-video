@@ -17,7 +17,7 @@ import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, startCheckout, type PaidPlan } from "@/lib/billing";
 import { creatorLines, freeLines } from "@/lib/creator-lines";
 import { msg, t } from "@/lib/i18n";
-import { CREATOR, FREE, STREAM_STEPS, TRIAL_DAYS, YEARLY_PERCENT, creatorWith, formatPrice, planOfLevel, planPrice, priceNote, trialFits, trialLimits, trialNote, type Billing, type Plan } from "@/lib/plans";
+import { CREATOR, FREE, PLANS, STREAM_STEPS, TRIAL_DAYS, YEARLY_PERCENT, creatorWith, formatPrice, planOfLevel, planPrice, priceNote, trialFits, trialLimits, trialNote, type Billing, type Plan } from "@/lib/plans";
 import { zonedFormat } from "@/lib/time-zone";
 
 const BILLING_OPTIONS: readonly { id: Billing; label: string; badge?: string }[] = [
@@ -30,6 +30,9 @@ const DAY = zonedFormat({ month: "long", day: "numeric" });
 
 /** What the slider starts on for someone who has fewer. */
 const MORE_STREAMS = 50;
+
+/** Creator as bought before streams were picked, with its own number in each studio. */
+const OLD_CREATOR = PLANS[1]!;
 
 type Choice = { plan: Plan; billing: Billing };
 
@@ -98,9 +101,8 @@ export function DashboardPlansView() {
   // Kept while the dialog fades out, so its words don't empty.
   const [confirming, setConfirming] = createSignal<Choice>();
   const [confirmOpen, setConfirmOpen] = createSignal(false);
-  // Frozen as asked, so the words hold while the dialog closes.
-  const [chargeNow, setChargeNow] = createSignal(false);
-  const [trialSwitch, setTrialSwitch] = createSignal(false);
+  // When the asked switch happens, frozen so the words hold while the dialog closes: with the trial's end, charged here now, after Stripe's own page, or at the renewal.
+  const [when, setWhen] = createSignal<"trial" | "now" | "stripe" | "renewal">("renewal");
 
   // On Free too, to know whether a trial is still open to them.
   const [account, { refetch }] = createResource(
@@ -125,20 +127,26 @@ export function DashboardPlansView() {
   const kept = () => (auth.accessLevel() > 2 ? planOfLevel(auth.accessLevel()) : undefined);
   const ownPlan = () => planOfLevel(auth.accessLevel());
   const ownStreams = () => (onCreator() ? summary()?.streams ?? ownPlan().clipScans : undefined);
+  /** Once billing has answered, so Creator as it's sold doesn't show as the older one while loading. */
+  const onOldCreator = () => onCreator() && !!account.latest && !summary()?.streams;
+  const creator = () => (onOldCreator() ? OLD_CREATOR : CREATOR);
+  const steps = () => STREAM_STEPS.filter((count) => count > creator().clipScans);
   const currentName = () => t(ownPlan().name);
-  const accountsFor = (plan: Plan) => (plan.extraAccounts ? plan.extraAccounts.included + (summary()?.extraAccounts ?? auth.extraAccounts()) : undefined);
+  const extraAccounts = () => summary()?.extraAccounts ?? auth.extraAccounts();
+  /** Extra accounts stay with the plan they were bought on. */
+  const accountsFor = (plan: Plan) => (plan.id === ownPlan().id && extraAccounts() > 0 ? plan.accounts + extraAccounts() : undefined);
 
-  createEffect(on(ownStreams, (own) => own && own > CREATOR.clipScans && setStreams(creatorWith(own).clipScans)));
+  createEffect(on(() => summary()?.streams, (own) => own && own > CREATOR.clipScans && setStreams(creatorWith(own).clipScans)));
   createEffect(on(currentBilling, (own) => own && setBilling(own)));
 
   const choiceOf = (plan: Plan): Choice => ({ plan, billing: billing() });
-  const samePlan = (choice: Choice) => choice.plan.id === ownPlan().id && (choice.plan.id !== "creator" || choice.plan.clipScans === ownStreams());
+  const samePlan = (choice: Choice) => choice.plan.id === ownPlan().id && (choice.plan.id !== "creator" || (onOldCreator() ? choice.plan === OLD_CREATOR : choice.plan.clipScans === ownStreams()));
   const isCurrent = (choice: Choice) => samePlan(choice) && (!currentBilling() || choice.billing === currentBilling());
   const downgrade = (choice: Choice) =>
     samePlan(choice) ? choice.billing === "monthly" && currentBilling() === "yearly" : !!kept() || (onCreator() && choice.plan.clipScans < ownStreams()!);
   const starts = (choice: Choice) => {
     const next = summary()?.scheduled;
-    return next?.plan === choice.plan.id && next.billing === choice.billing && (next.plan !== "creator" || (next.streams ?? ownStreams()) === choice.plan.clipScans) ? next.at : undefined;
+    return next?.plan === choice.plan.id && next.billing === choice.billing && (next.plan !== "creator" || (next.streams ? next.streams === choice.plan.clipScans && choice.plan !== OLD_CREATOR : choice.plan === OLD_CREATOR)) ? next.at : undefined;
   };
   const onTrial = (choice: Choice) => trialDays() > 0 && trialFits(choice.plan, choice.billing);
   /** On a paid plan nothing is billed for, so there's no date a smaller plan could start on. */
@@ -186,7 +194,7 @@ export function DashboardPlansView() {
     summary() && !summary()!.cancelAtPeriodEnd ? { label: t("Downgrade to Free"), busy: leaving() === "free", disabled: !!leaving(), onClick: cancel } : undefined;
   const cancel = () => void go("free", () => openBillingPortal("cancel"));
   const more = () => creatorWith(streams());
-  const moreIsOwn = () => onCreator() && ownStreams()! > CREATOR.clipScans;
+  const moreIsOwn = () => (summary()?.streams ?? 0) > CREATOR.clipScans;
 
   const go = async (id: string, run: () => Promise<unknown>) => {
     if (leaving()) return;
@@ -199,19 +207,22 @@ export function DashboardPlansView() {
   };
 
   const checkout = (choice: Choice, now?: boolean) =>
-    startCheckout(choice.plan.id as PaidPlan, choice.billing, accountsFor(choice.plan), "plans", undefined, now, choice.plan.id === "creator" ? choice.plan.clipScans : undefined);
+    startCheckout(choice.plan.id as PaidPlan, choice.billing, accountsFor(choice.plan), "plans", undefined, now, choice.plan.id === "creator" && choice.plan !== OLD_CREATOR ? choice.plan.clipScans : undefined);
 
-  const ask = (choice: Choice, charged: boolean) => {
+  /** Theirs can't be bought any more, so there's no way back to it. */
+  const leavesForGood = (choice: Choice) => (!!kept() || onOldCreator()) && !samePlan(choice);
+
+  const ask = (choice: Choice, how: "now" | "stripe" | "renewal") => {
     setConfirming(choice);
-    setTrialSwitch(!!trialEnd());
-    setChargeNow(!trialEnd() && charged);
+    setWhen(trialEnd() ? "trial" : how);
     setConfirmOpen(true);
   };
 
   const choose = (id: string, choice: Choice) => {
-    if (trialEnd() || downgrade(choice)) return ask(choice, false);
-    // Stripe's confirm page moves one line only, so Agency with extra accounts is charged and confirmed here.
-    if (samePlan(choice) && (summary()?.extraAccounts ?? 0) > 0) return ask(choice, true);
+    if (trialEnd() || downgrade(choice)) return ask(choice, "renewal");
+    // Stripe's confirm page moves one line only, so a plan with extra accounts is charged and confirmed here.
+    if (accountsFor(choice.plan)) return ask(choice, "now");
+    if (leavesForGood(choice)) return ask(choice, "stripe");
     if (onTrial(choice)) return setStarting(choice);
     void go(id, () => checkout(choice));
   };
@@ -231,7 +242,7 @@ export function DashboardPlansView() {
     void go("confirm", async () => {
       const done = await checkout(choice);
       if (!done) return;
-      const upgraded = !!done.updated && !samePlan(choice) && chargeNow();
+      const upgraded = !!done.updated && !samePlan(choice) && when() === "now";
       if (done.updated && !upgraded) toast.success(switched(choice));
       await refetch();
       setConfirmOpen(false);
@@ -317,7 +328,13 @@ export function DashboardPlansView() {
         >
           {(own) => <PlanCard name={own().name} {...card("own", own(), true)} lit streams={t("{count} streams in each studio", { count: own().clipScans })} lines={creatorLines(own(), accountsFor(own()))} />}
         </Show>
-        <PlanCard name={CREATOR.name} {...card("creator", CREATOR, true)} lit={!kept() && !moreIsOwn()} streams={t("{count} streams a month", { count: CREATOR.clipScans })} lines={creatorLines(CREATOR)} />
+        <PlanCard
+          name={creator().name}
+          {...card("creator", creator(), true)}
+          lit={!kept() && !moreIsOwn()}
+          streams={onOldCreator() ? t("{count} streams in each studio", { count: OLD_CREATOR.clipScans }) : t("{count} streams a month", { count: CREATOR.clipScans })}
+          lines={creatorLines(creator(), accountsFor(creator()))}
+        />
         <PlanCard
           name={msg("More streams")}
           {...card("more", more(), onCreator())}
@@ -325,7 +342,7 @@ export function DashboardPlansView() {
           streams={t("{count} streams a month", { count: streams() })}
           lines={[t("Everything in Creator"), t("Shared by both studios"), t("Change or cancel any time")]}
         >
-          <StreamsSlider streams={streams()} billing={billing()} onChange={setStreams} steps={STREAM_STEPS.slice(1)} marks class="mt-5 mb-2" />
+          <StreamsSlider streams={streams()} billing={billing()} onChange={setStreams} steps={steps()} marks class="mt-5 mb-2" />
         </PlanCard>
       </div>
 
@@ -368,14 +385,21 @@ export function DashboardPlansView() {
                 return yearly() ? t("Switch to yearly billing?") : t("Switch to monthly billing?");
               };
               const words = () => {
-                if (trialSwitch()) {
+                if (when() === "trial") {
                   const values = { date: trialEnd() ? FULL_DATE.format(trialEnd()!) : "", plan: name(), price: price() };
                   return yearly()
                     ? t("Nothing is charged now. Your free trial still ends on {date}, then {plan} costs {price}/mo, billed yearly.", values)
                     : t("Nothing is charged now. Your free trial still ends on {date}, then {plan} costs {price}/mo.", values);
                 }
-                if (chargeNow()) {
-                  return t("Agency and your {count} extra social accounts move to yearly billing now. You're charged for the year today, less what's left of this month.", { count: summary()?.extraAccounts ?? 0 });
+                if (when() === "stripe") return t("You get {count} streams a month, shared by both studios, instead of {own} in each.", { count: count(), own: OLD_CREATOR.clipScans });
+                if (when() === "now" && samePlan(choice())) {
+                  return t("{plan} and your {count} extra social accounts move to yearly billing now. You're charged for the year today, less what's left of this month.", { plan: name(), count: extraAccounts() });
+                }
+                if (when() === "now") {
+                  const values = { count: count(), price: price() };
+                  return yearly()
+                    ? t("You get {count} streams a month from today, at {price}/mo, billed yearly. You're charged now, less what's left of what you've paid.", values)
+                    : t("You get {count} streams a month from today, at {price}/mo. You're charged now, less what's left of what you've paid.", values);
                 }
                 if (moreOrFewer()) {
                   const values = { current: ownStreams() ?? 0, date: date(), count: count(), price: price() };
@@ -390,7 +414,8 @@ export function DashboardPlansView() {
                   : t("You keep {current} until {date}. {plan} starts then at {price}/mo.", values);
               };
               const confirm = () => {
-                if (!trialSwitch() && !chargeNow()) return t("Switch on {date}", { date: renewal() ? DAY.format(renewal()!) : "" });
+                if (when() === "stripe") return t("Continue");
+                if (when() === "renewal") return t("Switch on {date}", { date: renewal() ? DAY.format(renewal()!) : "" });
                 if (moreOrFewer()) return t("Switch to {count} streams", { count: count() });
                 if (!samePlan(choice())) return t("Switch to {plan}", { plan: name() });
                 return yearly() ? t("Switch to yearly") : t("Switch to monthly");
@@ -399,7 +424,10 @@ export function DashboardPlansView() {
                 <>
                   <AlertDialogHeader>
                     <AlertDialogTitle>{title()}</AlertDialogTitle>
-                    <AlertDialogDescription>{words()}</AlertDialogDescription>
+                    <AlertDialogDescription>
+                      {words()}
+                      <Show when={leavesForGood(choice())}> {t("The plan you have now isn't sold any more, so you can't switch back to it.")}</Show>
+                    </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <Button variant="secondary" disabled={!!leaving()} onClick={() => setConfirmOpen(false)}>

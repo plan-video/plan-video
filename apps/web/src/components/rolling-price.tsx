@@ -19,6 +19,7 @@ export function RollingPrice(props: { amount: number }) {
       (to) => {
         cancelAnimationFrame(frame);
         const from = shown();
+        if (from === to) return;
         if (prefersLessMotion()) return void setShown(to);
         const start = performance.now();
         const step = (now: number) => {
@@ -28,7 +29,6 @@ export function RollingPrice(props: { amount: number }) {
         };
         frame = requestAnimationFrame(step);
       },
-      { defer: true },
     ),
   );
   onCleanup(() => cancelAnimationFrame(frame));

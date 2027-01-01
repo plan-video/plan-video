@@ -159,7 +159,7 @@ export function TeamMembers(props: {
               <Show when={team().paused}>
                 <p class="px-2 pt-1 pb-2 text-[13px] leading-5 text-muted-foreground">
                   {props.role === "owner"
-                    ? t("Your plan doesn't include team members now, so only you can open {workspace}. They're back in once you're on Pro or Agency.", { workspace: props.workspaceName })
+                    ? t("Your plan doesn't include team members now, so only you can open {workspace}. They're back in once you're on a paid plan.", { workspace: props.workspaceName })
                     : t("{workspace}'s plan doesn't include team members right now.", { workspace: props.workspaceName })}
                 </p>
               </Show>
@@ -226,7 +226,7 @@ export function TeamMembers(props: {
             when={props.teamPlan}
             fallback={
               <div class="mt-1 flex items-center gap-3 border-t border-border px-2 pt-2.5 pb-1">
-                <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">{t("Team members come with Pro and Agency, as many as you like.")}</p>
+                <p class="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">{t("Team members come with Creator, as many as you like.")}</p>
                 <Show when={props.onUpgrade}>
                   <Button class="shrink-0" onClick={() => props.onUpgrade?.()}>
                     {t("See plans")}

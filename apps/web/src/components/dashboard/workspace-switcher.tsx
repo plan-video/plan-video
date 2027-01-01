@@ -200,7 +200,7 @@ export function WorkspaceSwitcher(props: { onSettings(): void }) {
   const chooseShared = (workspace: SharedWorkspace) => {
     if (workspace.state !== "active") {
       toast(t("{name} is paused", { name: workspace.name }), {
-        description: t("{owner}'s plan doesn't include team members right now. It opens again once they're on Pro or Agency.", {
+        description: t("{owner}'s plan doesn't include team members right now. It opens again once they're on a paid plan.", {
           owner: workspace.ownerName || workspace.ownerEmail,
         }),
       });

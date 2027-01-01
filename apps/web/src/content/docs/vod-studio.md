@@ -169,7 +169,7 @@ It lists your channels' latest streams, finds their moments or something you ask
 
 ## How many streams
 
-Free sends 1 stream to try, once. Paid plans send a number of streams a month: Creator 30, Pro 100 and Agency 200. A [free trial](/docs/plans-and-billing) sends up to 5. A stream counts once, however many parts it's split into, when its first part is published or it's heard for its moments, whichever comes first. Stopping a part doesn't give the stream back. On paid plans the count starts again on the 1st of each month. **Settings** → **Usage** shows how many you've used.
+Free sends 1 stream to try, once. Creator has the streams a month you picked, from 20 to 200, shared with Clip Studio: a stream you use in both counts once. Plans from [before that](/docs/plans-and-billing#plans-from-before) have their own number here. A [free trial](/docs/plans-and-billing) sends up to 5. A stream counts once, however many parts it's split into, when its first part is published or it's heard for its moments, whichever comes first. Stopping a part doesn't give the stream back. On paid plans the count starts again on the 1st of each month. **Settings** → **Usage** shows how many you've used.
 
 ## What it can read
 

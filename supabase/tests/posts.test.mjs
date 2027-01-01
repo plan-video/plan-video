@@ -246,7 +246,7 @@ describe("posts in a shared workspace", () => {
   });
 
   test("a team paused by the owner's plan reaches nothing until it's back", async () => {
-    await setLevel(owner.id, 2);
+    await setLevel(owner.id, 1);
     try {
       assert.deepEqual(await read(member), []);
       assert.equal((await insert(member, owner.id, W1, post("while-paused"))).status, 403);

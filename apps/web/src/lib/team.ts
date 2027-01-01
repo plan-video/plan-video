@@ -27,8 +27,8 @@ import {
   type WorkspaceRole,
 } from "@/lib/workspaces";
 
-/** Pro, as user_data.access_level. */
-export const TEAM_LEVEL = 3;
+/** Creator, as user_data.access_level: every paid plan. public.team_plan must match. */
+export const TEAM_LEVEL = 2;
 
 export type WorkspaceLook = Pick<Workspace, "name" | "color" | "icon" | "shape">;
 
@@ -83,7 +83,7 @@ const SERVER_WORDS = new Set<string>([
   msg("Only the workspace's owner and admins can invite people."),
   msg("Only the workspace's owner and admins can change roles."),
   msg("Only the workspace's owner and admins can remove people."),
-  msg("Team members come with Pro and Agency."),
+  msg("Team members come with a paid plan."),
   msg("This workspace is gone."),
   msg("Pick Admin or Member."),
   msg("Enter an email address."),

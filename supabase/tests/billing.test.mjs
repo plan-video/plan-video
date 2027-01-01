@@ -62,6 +62,7 @@ test("without billing's key, or signed in as a person, nothing is read or change
     ["billing_set_plan", { customer: "cus_thief", level: 4, extras: 900, person: person.id }],
     ["billing_set_trial", { customer: "cus_thief", until: "2099-01-01T00:00:00Z" }],
     ["billing_set_bonus", { customer: "cus_thief", scans: 1000 }],
+    ["billing_set_streams", { customer: "cus_thief", streams: 1000 }],
     ["billing_claim_trial_card", { card: "fp_thief", subscription: "sub_thief" }],
     ["billing_set_conversion", { customer: "cus_thief", trial_started: null, paid: "2026-01-01T00:00:00Z" }],
     ["billing_checkout_failed", { person: person.id, plan: "pro", message: "made up" }],
@@ -96,6 +97,28 @@ test("billing's key sets and clears bonus streams, which the person can read but
   await refuses(rpc(person.token, "billing_set_bonus", { key: KEY, customer: "cus_bonus", scans: 1000 }), "42501");
   assert.equal(await billing("billing_set_bonus", { customer: "cus_bonus", scans: 0 }), true);
   assert.equal(bonus(), "0");
+});
+
+test("Creator's streams are shared: one used in both studios counts once, and VOD Studio stops at the number bought", async () => {
+  const person = await makeUser("billing-streams");
+  await billing("billing_link_customer", { person: person.id, previous: null, customer: "cus_streams" });
+  await billing("billing_set_plan", { customer: "cus_streams", level: 2, extras: 0 });
+  const take = (vod) => sql(`select private.take_vod_stream('${person.id}', '${vod}', false);`);
+  const allowed = () => sql(`select private.vod_allowance_of('${person.id}');`);
+  assert.equal(allowed(), "30");
+
+  assert.equal(await billing("billing_set_streams", { customer: "cus_streams", streams: 2 }), true);
+  await refuses(billing("billing_set_streams", { customer: "cus_streams", streams: 0 }), "22023");
+  await refuses(rpc(person.token, "billing_set_streams", { key: KEY, customer: "cus_streams", streams: 1000 }), "42501");
+  assert.equal(allowed(), "2");
+  await countScan(person, "count_clip_scan", "111");
+  assert.equal(take("111"), "t");
+  assert.equal(take("222"), "t");
+  assert.equal(take("333"), "f");
+
+  assert.equal(await billing("billing_set_streams", { customer: "cus_streams", streams: null }), true);
+  assert.equal(allowed(), "30");
+  assert.equal(take("333"), "t");
 });
 
 test("billing's key writes when a trial started and when someone first paid; a null keeps what's there", async () => {

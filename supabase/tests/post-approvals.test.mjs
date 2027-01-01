@@ -218,7 +218,7 @@ test("where members need approval, a member can't schedule or change a scheduled
   // The rule outlives a move to a plan without a team, where it no longer applies: the link approves again.
   await made(owner, post("ap-8c", pending()));
   const kept = await share("ap-8c");
-  await setLevel(owner.id, 2);
+  await setLevel(owner.id, 1);
   const shown = await rpc(visitor.token, "get_post_preview", { preview: kept });
   assert.equal(shown.canReview, true);
   assert.equal(shown.teamApproves, false);

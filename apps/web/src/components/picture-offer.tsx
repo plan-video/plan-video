@@ -42,8 +42,7 @@ const OFFERS: Record<PictureOfferOf, { moment?: PictureMoment; title: string; te
     moment: "youtube",
     title: msg("Send more streams to YouTube"),
     text: (trial) => (trial ? undefined : t("{plan} sends {count} streams a month to YouTube.", { plan: t(CREATOR.name), count: CREATOR.vodStreams })),
-    // The streams that come with starting now are for finding clips.
-    streams: { trial: TRIAL_VOD_STREAMS, month: CREATOR.vodStreams, now: CREATOR.vodStreams, extra: () => t("Plus {count} extra every month in Clip Studio", { count: START_BONUS_SCANS }) },
+    streams: { ...clipStreams(CREATOR), trial: TRIAL_VOD_STREAMS },
     from: "vods_limit",
   },
 };

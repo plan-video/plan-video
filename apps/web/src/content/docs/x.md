@@ -16,10 +16,8 @@ Post to X with text, pictures or a video.
   | | Posts to X | With a link |
   | --- | --- | --- |
   | Creator | 150 | 10 |
-  | Pro | 400 | 25 |
-  | Agency | 800 | 40 |
 
-  During a [free trial](/docs/plans-and-billing#free-trial), any plan posts to X up to 25 times, 5 of them with a link. These count every X account you've connected together, and follow-ups and plugs count too. A post past either limit isn't sent, and its error says when there's room again. When your posts with a link are used up, the new post screen says so before you schedule one. To send one past the link limit, take the link out and post it again.
+  If you have Pro from before, you keep 400 posts (25 with a link), and on Agency 800 (40 with a link). During a [free trial](/docs/plans-and-billing#free-trial), Creator posts to X up to 25 times, 5 of them with a link. These count every X account you've connected together, and follow-ups and plugs count too. A post past either limit isn't sent, and its error says when there's room again. When your posts with a link are used up, the new post screen says so before you schedule one. To send one past the link limit, take the link out and post it again.
 - **Links include bare addresses.** A post counts as having a link when it has a web address in it, with or without `https://`, such as `plan.video`.
 - **50 posts a day.** You can post to X up to 50 times in any 24 hours. A post past that waits, and goes out on its own once there's room. Rarely, a video that finds the day used up only after its upload fails after 2 hours; click **Retry**.
 - **Who can reply.** Choose **Everyone**, **Following** or **Mentioned** in the post's X settings. It applies to the post, not its follow-ups.

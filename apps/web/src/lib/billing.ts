@@ -22,7 +22,7 @@ export type BillingSummary = {
   currentPeriodEnd: number;
   cancelAtPeriodEnd: boolean;
   status: "active" | "trialing" | "past_due";
-  /** Accounts bought past the ones Agency includes; 0 on the other plans. */
+  /** Accounts bought past the ones the plan includes. */
   extraAccounts: number;
   /** The streams a month Creator was bought with; left out for a plan from before they were picked. */
   streams?: number;
@@ -42,7 +42,7 @@ export type ComebackOffer = { percent: number; until: number };
 /** `at` is in ms. */
 export type ScheduledChange = { plan: PaidPlan; billing: Billing; streams?: number; at: number };
 
-/** `accounts` is for Agency with more than it includes, `streams` for Creator. */
+/** `accounts` is for more than the plan includes, `streams` for Creator. */
 export type ChosenPlan = { plan: PaidPlan; billing: Billing; accounts?: number; streams?: number };
 
 /** Where the checkout was started, for analytics. */
@@ -126,8 +126,8 @@ function leaveToPay(pay: string | undefined): boolean {
 
 /**
  * `now` skips the free trial someone could have had, for START_BONUS_SCANS more streams a month.
- * Upgrades leave for Stripe and resolve null; a downgrade is set for the renewal; Agency with extra accounts
- * going yearly is charged at once and resolves `updated`. Errors are toasted and resolve null.
+ * Upgrades leave for Stripe and resolve null; a downgrade is set for the renewal; an upgrade with extra accounts
+ * is charged at once and resolves `updated`. Errors are toasted and resolve null.
  */
 export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?: number, from?: CheckoutFrom, back?: "clips", now?: boolean, streams?: number): Promise<CheckoutResult | null> {
   // Before the request: once it answers, the page leaves for Stripe and could drop the event.

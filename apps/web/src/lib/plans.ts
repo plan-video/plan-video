@@ -22,7 +22,7 @@ export type Plan = {
    */
   features: string[];
   recommended?: boolean;
-  /** Across all workspaces. services/publisher/accounts.mjs must match. */
+  /** Across all workspaces; a paid plan can add more at extraAccountPrice each. services/publisher/accounts.mjs and INCLUDED_ACCOUNTS in services/billing/handler.mjs must match. */
   accounts: number;
   /** Auto-captions a month. MONTHLY_HOURS in services/transcribe/handler.mjs must match. */
   captionHours: number;
@@ -30,7 +30,6 @@ export type Plan = {
   clipScans: number;
   /** Twitch streams VOD Studio sends to YouTube a month, or on Free ever. private.vod_allowance in the latest migration that defines it must match. */
   vodStreams: number;
-  extraAccounts?: { included: number; price: number };
 };
 
 /** Networks only paid plans can connect: X charges for posting through its API. */
@@ -100,7 +99,7 @@ function local<T>(dollarsOrEuros: T, rupees: T): T {
   return currency() === "inr" ? rupees : dollarsOrEuros;
 }
 
-/** Agency's accounts past the 100 it includes, a month, billed monthly or yearly alike. */
+/** One account past the ones a paid plan includes, a month, billed monthly or yearly alike. */
 export function extraAccountPrice(): number {
   return local(1, 99);
 }
@@ -132,7 +131,7 @@ export const PLANS: Plan[] = [
     name: msg("Creator"),
     text: msg("For creators who post every day."),
     get price() {
-      return local({ monthly: 19, yearly: 15 }, { monthly: 1999, yearly: 1599 });
+      return local({ monthly: 15, yearly: 12 }, { monthly: 1599, yearly: 1299 });
     },
     accounts: 15,
     captionHours: 10,
@@ -181,12 +180,6 @@ export const PLANS: Plan[] = [
     vodStreams: 200,
     builds: msg("Pro"),
     features: [msg("Clip Studio, 200 streams a month"), msg("VOD Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")],
-    extraAccounts: {
-      included: 100,
-      get price() {
-        return extraAccountPrice();
-      },
-    },
   },
 ];
 
@@ -203,7 +196,7 @@ const STREAM_PRICES: { streams: number; price: Record<Billing, number>; rupees: 
 
 export const STREAM_STEPS = STREAM_PRICES.map((step) => step.streams);
 
-/** Creator as it's sold, with this many streams a month. PLANS has Creator, Pro and Agency as people bought them before. */
+/** Creator as it's sold, with this many streams a month for both studios. PLANS has the plans people bought before, with their streams in each. */
 export function creatorWith(streams: number): Plan {
   const step = STREAM_PRICES.find((item) => item.streams >= streams) ?? STREAM_PRICES.at(-1)!;
   return {
@@ -234,9 +227,8 @@ export function accountLimit(level: number, extra = 0): number {
 
 /** Accounts past the included ones cost the same billed monthly or yearly. */
 export function planPrice(plan: Plan, billing: Billing, accounts?: number): number {
-  const extra = plan.extraAccounts;
-  const added = extra && accounts ? Math.max(0, accounts - extra.included) * extra.price : 0;
-  return plan.price[billing] + added;
+  const extra = plan.id === "free" ? 0 : Math.max(0, (accounts ?? 0) - plan.accounts);
+  return plan.price[billing] + extra * extraAccountPrice();
 }
 
 /** Plan text that names the price of one more account, which is "{price}" in the words. */

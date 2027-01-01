@@ -44,7 +44,7 @@ const HELLO = [{ type: "word", text: "Hello.", start: 0, end: 0.5 }];
 
 const WHISPER_HELLO = { segments: [{ start: 0, end: 0.5, no_speech_prob: 0, avg_logprob: -0.2 }], words: [{ word: " Hello.", start: 0, end: 0.5 }] };
 
-function fakes({ level = 1, trialUntil = null, bonus = 0, status = () => 200, admins = [], subscription = () => Response.json({}), words = HELLO, scribeAnswer = null, whisper = () => Response.json(WHISPER_HELLO) } = {}) {
+function fakes({ level = 1, trialUntil = null, bonus = 0, streams = null, status = () => 200, admins = [], subscription = () => Response.json({}), words = HELLO, scribeAnswer = null, whisper = () => Response.json(WHISPER_HELLO) } = {}) {
   const usage = new Map();
   const scans = new Map();
   const monthScans = new Map();
@@ -55,7 +55,7 @@ function fakes({ level = 1, trialUntil = null, bonus = 0, status = () => 200, ad
     if (url.startsWith("http://127.0.0.1")) return real(input, init);
     const token = (init.headers?.Authorization ?? "").replace("Bearer ", "");
     if (url === `${SUPABASE}/auth/v1/user`) return Response.json({ id: idOf(token) });
-    if (url.startsWith(`${SUPABASE}/rest/v1/user_data`)) return Response.json([{ access_level: level, trial_until: trialUntil, bonus_scans: bonus }]);
+    if (url.startsWith(`${SUPABASE}/rest/v1/user_data`)) return Response.json([{ access_level: level, trial_until: trialUntil, bonus_scans: bonus, streams }]);
     if (url === `${SUPABASE}/rest/v1/rpc/is_admin`) return Response.json(admins.includes(idOf(token)));
     if (url === "https://api.elevenlabs.io/v1/user/subscription") return subscription(init.headers["xi-api-key"]);
     if (url.startsWith(`${SUPABASE}/rest/v1/trial_scan_seconds`)) {
@@ -81,7 +81,7 @@ function fakes({ level = 1, trialUntil = null, bonus = 0, status = () => 200, ad
       const { key, person, unpaid, amount } = JSON.parse(init.body);
       if (key !== SCAN_KEY) return Response.json({ message: "Wrong scan key." }, { status: 403 });
       const meter = unpaid ? scans : monthScans;
-      if (url.endsWith("/scan_person")) return Response.json({ access_level: level, trial_until: trialUntil, bonus_scans: bonus, has_access: true });
+      if (url.endsWith("/scan_person")) return Response.json({ access_level: level, trial_until: trialUntil, bonus_scans: bonus, streams, has_access: true });
       if (url.endsWith("/scan_seconds_used")) return Response.json(meter.get(person) ?? 0);
       meter.set(person, (meter.get(person) ?? 0) + amount);
       return Response.json(meter.get(person));
@@ -509,6 +509,16 @@ test("a paid plan's scans hear 36 minutes a stream each month, apart from its ca
     assert.equal(creator.fake.monthScans.get("creator"), 30 * 36 * 60 - 30);
   } finally {
     await creator.close();
+  }
+  const picked = await setup({ level: 2, streams: 50, bonus: 10 });
+  try {
+    for (const extra of [scan, { ...scan, "X-Scan-Person": "00000000-0000-4000-8000-000000000050" }]) {
+      const person = extra["X-Scan-Person"] ?? "picked";
+      picked.fake.monthScans.set(person, 60 * 36 * 60 - 30);
+      assert.equal((await send(picked.url, tokenFor("picked"), 60, extra)).body.allowance, 60 * 36 * 60, "the streams Creator was bought with, and the bonus");
+    }
+  } finally {
+    await picked.close();
   }
   const pro = await setup({ level: 3 });
   try {

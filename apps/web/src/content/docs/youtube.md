@@ -15,7 +15,7 @@ A video shaped **9:16** and **3 minutes or shorter** is posted as a Short.
 
 ## Uploads a day
 
-Each plan uploads a set number of videos a day: 3 on Free, 50 on Creator, 100 on Pro and 200 on Agency. A video past that waits, and goes out on its own once there's room.
+Each plan uploads a set number of videos a day: 3 on Free and 50 on Creator (100 on Pro and 200 on Agency, if you have one from before). A video past that waits, and goes out on its own once there's room.
 
 ## Options
 

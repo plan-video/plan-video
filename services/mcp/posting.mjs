@@ -593,7 +593,7 @@ var listMedia = defineTool({
   })
 });
 
-// node_modules/solid-js/dist/server.js
+// ../../plan.video/node_modules/solid-js/dist/server.js
 var ERROR = /* @__PURE__ */ Symbol("error");
 function castError(err) {
   if (err instanceof Error) return err;
@@ -1131,7 +1131,6 @@ function roomNow(counted, at, most) {
 var FREE_POSTS_PER_MONTH = 10;
 var [scheduledLimit, setScheduledLimit] = createSignal();
 var [accountsLimit, setAccountsLimit] = createSignal();
-var YEARLY_SAVING = msg("(-20% off)");
 var EUROPE = /^(Europe\/|Asia\/(Nicosia|Famagusta)$|Atlantic\/(Canary|Madeira|Azores|Faroe|Reykjavik)$|Arctic\/)/;
 var INDIA = /^Asia\/(Kolkata|Calcutta)$/;
 function currencyFor(timeZone2) {
@@ -1149,9 +1148,6 @@ function startingCurrency() {
 var [currency, setCurrencySignal] = createSignal(startingCurrency());
 function local(dollarsOrEuros, rupees) {
   return currency() === "inr" ? rupees : dollarsOrEuros;
-}
-function extraAccountPrice() {
-  return local(1, 99);
 }
 var PLANS = [
   {
@@ -1180,7 +1176,7 @@ var PLANS = [
     name: msg("Creator"),
     text: msg("For creators who post every day."),
     get price() {
-      return local({ monthly: 19, yearly: 15 }, { monthly: 1999, yearly: 1599 });
+      return local({ monthly: 15, yearly: 12 }, { monthly: 1599, yearly: 1299 });
     },
     accounts: 15,
     captionHours: 10,
@@ -1228,13 +1224,7 @@ var PLANS = [
     clipScans: 200,
     vodStreams: 200,
     builds: msg("Pro"),
-    features: [msg("Clip Studio, 200 streams a month"), msg("VOD Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")],
-    extraAccounts: {
-      included: 100,
-      get price() {
-        return extraAccountPrice();
-      }
-    }
+    features: [msg("Clip Studio, 200 streams a month"), msg("VOD Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")]
   }
 ];
 var FREE = PLANS[0];

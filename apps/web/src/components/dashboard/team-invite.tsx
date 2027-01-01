@@ -66,7 +66,7 @@ export function TeamInviteDialog() {
                   {t(ROLES.find((item) => item.id === current().role)!.detail)}
                 </AlertDialogDescription>
                 <Show when={!current().open}>
-                  <p class="text-xs text-muted-foreground">{t("This workspace's plan doesn't include team members right now. You can join once its owner is on Pro or Agency.")}</p>
+                  <p class="text-xs text-muted-foreground">{t("This workspace's plan doesn't include team members right now. You can join once its owner is on a paid plan.")}</p>
                 </Show>
               </AlertDialogHeader>
               <AlertDialogFooter>
