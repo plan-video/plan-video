@@ -126,7 +126,7 @@ export type PostCaptions = {
 };
 
 /** One round of the captions' shake. */
-export const CAPTION_SHAKE_SECONDS = 1;
+export const CAPTION_SHAKE_SECONDS = 4;
 
 export const captionShake = (): PostNode => node("animation", { type: "jitter", phase: "loop", duration: CAPTION_SHAKE_SECONDS });
 
@@ -1121,7 +1121,7 @@ export const HOOK_PICTURES = HOOK_IMAGE_SIZES.length;
 const HOOK_ROW_WIDTH = LAYOUT_WIDTH - 160;
 const IMAGE_GAP = 24;
 /** A name tag belongs to the words under it. */
-const TAG_GAP = 6;
+const TAG_GAP = 12;
 /** Half the height of captions of this size over two lines, which is as tall as they're taken to be where that isn't known. */
 export const captionHalf = (size: number): number => Math.max(CAPTION_HALF, Math.round(size * 1.05));
 /** From the captions' middle to the top of a name tag over them. */

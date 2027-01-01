@@ -52,7 +52,7 @@ const DEFAULT_DURATION = 1;
 const DEFAULT_DELAY = 0;
 
 const ownDuration = (option: AnimationOption): number =>
-  TEXT_MOTION_PRESETS.find((preset) => preset.name === option.name)?.duration ?? DEFAULT_DURATION;
+  TEXT_MOTION_PRESETS.find((preset) => preset.name === option.name)?.duration ?? option.duration ?? DEFAULT_DURATION;
 
 // Stable identity, so a node without animations does not resample every tick.
 const NO_ANIMATIONS: Entity[] = [];

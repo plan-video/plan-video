@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { toast } from "somoto";
-import { Animation as AnimationElement, Grade as GradeElement } from "@plan.video/reconciler";
+import { ANIMATION_TYPES, Animation as AnimationElement, Grade as GradeElement } from "@plan.video/reconciler";
 import { Cache, Grade, getSelection, isAdjustmentLayer, isAudio, isCaption, isScene, isText } from "@plan.video/runtime";
 
-import { LOOP_ANIMATIONS } from "@/components/sidebar-right/inspector/animation-types";
+import { LOOP_ANIMATIONS, animationOption } from "@/components/sidebar-right/inspector/animation-types";
 import { isGradable } from "@/components/sidebar-right/inspector/grade";
 import { getDocumentEditor } from "@/engine/editor";
 import { clipAtPlayhead } from "@/engine/transitions";
@@ -32,7 +32,7 @@ export function putAnimation(world: World, showing: Entity[], type: AnimationTyp
     toast(onlyText ? t("Select a text first") : t("No clip here"), onlyText ? undefined : { description: t("Select a clip, or move the playhead over one.") });
     return null;
   }
-  getDocumentEditor(world).insertElement(target, () => <AnimationElement type={type} phase={LOOP_ANIMATIONS.has(type) ? "loop" : "in"} />);
+  getDocumentEditor(world).insertElement(target, () => <AnimationElement type={type} phase={LOOP_ANIMATIONS.has(type) ? "loop" : "in"} duration={animationOption(ANIMATION_TYPES[type]).duration} />);
   return target;
 }
 

@@ -5,6 +5,7 @@
 import { ANIMATION_TYPES } from "@plan.video/reconciler";
 
 import { msg } from "@/lib/i18n";
+import { CAPTION_SHAKE_SECONDS } from "@/lib/post-builder";
 
 import type { AnimationType as AnimationName } from "@plan.video/jsx";
 import type { AnimationType } from "@plan.video/runtime";
@@ -12,6 +13,8 @@ import type { AnimationType } from "@plan.video/runtime";
 export type AnimationOption = {
   name: AnimationName;
   label: string;
+  /** Seconds it's made for, where not `<animation>`'s own. */
+  duration?: number;
 };
 
 /** A group without a kind fits every node. */
@@ -56,8 +59,8 @@ export const ANIMATION_GROUPS: AnimationGroup[] = [
       { name: "pulse", label: msg("Pulse") },
       { name: "wiggle", label: msg("Wiggle") },
       { name: "shake", label: msg("Shake") },
+      { name: "jitter", label: msg("Soft shake"), duration: CAPTION_SHAKE_SECONDS },
       { name: "vibrate", label: msg("Vibrate") },
-      { name: "jitter", label: msg("Jitter") },
       { name: "flicker", label: msg("Flicker") },
       { name: "breathe", label: msg("Breathe") },
     ],
@@ -83,7 +86,7 @@ export const POP_MOTION_DURATION = 0.2;
 /** Made to repeat: picking one sets the phase to loop. */
 export const LOOP_ANIMATIONS: ReadonlySet<AnimationName> = new Set(["float", "pulse", "wiggle", "shake", "vibrate", "jitter", "flicker", "breathe"]);
 
-export const TEXT_MOTION_PRESETS: readonly (AnimationOption & { duration: number })[] = [
+export const TEXT_MOTION_PRESETS: readonly Required<AnimationOption>[] = [
   { name: "pop", label: msg("Pop"), duration: POP_MOTION_DURATION },
   { name: "bounce", label: msg("Bounce"), duration: POP_MOTION_DURATION },
 ];

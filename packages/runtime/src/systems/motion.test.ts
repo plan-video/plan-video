@@ -66,6 +66,18 @@ describe('looping motions', () => {
 		expect(moved).toBe(true);
 	});
 
+	it('glides through the soft shake, never snapping from one spot to the next', () => {
+		const frames = 4 * 60;
+		const at = Array.from({ length: frames + 1 }, (_, frame) => {
+			const pose = rest();
+			poseAnimation(pose, AnimationType.JITTER, AnimationPhase.LOOP, frame / frames, '');
+			return pose;
+		});
+		const steps = at.slice(1).map((pose, i) => Math.hypot(pose.offsetX - at[i]!.offsetX, pose.offsetY - at[i]!.offsetY));
+		expect(Math.max(...steps)).toBeLessThan(1);
+		expect(steps.filter((step) => step < 0.001)).toEqual([]);
+	});
+
 	it('adds to an in animation it overlaps rather than replacing it', () => {
 		const pose = rest();
 		poseAnimation(pose, AnimationType.POP, AnimationPhase.IN, 0.3, '');

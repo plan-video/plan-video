@@ -227,11 +227,9 @@ export function poseAnimation(pose: AnimationPose, type: AnimationType | undefin
 			break;
 		}
 		case AnimationType.JITTER: {
-			const step = Math.floor(clamp01(progress) * SHAKE_STEPS) % SHAKE_STEPS;
-			if (step === 0) break;
-			pose.offsetX += 2 * jitter(step, 7);
-			pose.offsetY += 2 * jitter(step, 8);
-			pose.rotation += 0.2 * jitter(step, 9);
+			pose.offsetX += drift(progress, DRIFT_X);
+			pose.offsetY += drift(progress, DRIFT_Y);
+			pose.rotation += drift(progress, DRIFT_TURN);
 			break;
 		}
 	}
@@ -250,6 +248,18 @@ const SHAKE_STEPS = 12;
 function jitter(step: number, salt: number): number {
 	const x = Math.sin(step * 12.9898 + salt * 78.233) * 43758.5453;
 	return (x - Math.floor(x)) * 2 - 1;
+}
+
+type Swings = readonly (readonly [times: number, size: number])[];
+
+/** Measured off shaking titles on TikTok, for a cycle of about 4 s: turns back every half second, a third of a pixel a frame. */
+const DRIFT_X: Swings = [[2, 3.2], [3, -1.8], [5, 1.2]];
+const DRIFT_Y: Swings = [[3, 4.2], [4, -2.4], [7, 1]];
+const DRIFT_TURN: Swings = [[1, 0.25], [4, 0.25], [5, -0.12]];
+
+/** Waves of whole turns, so a cycle ends where it began. */
+function drift(progress: number, swings: Swings): number {
+	return swings.reduce((sum, [times, size]) => sum + size * Math.sin(TAU * times * progress), 0);
 }
 
 /** [from, to, opacity]: a tube catching, twice, then a long steady stretch. */
