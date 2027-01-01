@@ -50,13 +50,14 @@ const TRIAL_HOURS = 1;
 /**
  * Clip Studio's listening, kept apart from captions and marked `X-Caption-Use: scan` with SCAN_KEY by services/clips.
  * Before paying it's a lifetime meter: Free's one stream scan, then a free trial's 5 more, 36 minutes
- * each. On a paid plan it's monthly: 36 minutes for each stream in SCANS_BY_LEVEL in services/clips, and each bonus_scans.
+ * each. On a paid plan it's monthly: 36 minutes for each of the plan's streams (user_data.streams, or SCANS_BY_LEVEL in
+ * services/clips for a plan from before they were picked), and each bonus_scans.
  */
 const SCAN_MINUTES = 36;
 const FREE_SCAN_SECONDS = SCAN_MINUTES * 60;
 const TRIAL_SCAN_SECONDS = (1 + 5) * SCAN_MINUTES * 60;
 const MONTHLY_SCANS_BY_LEVEL = { 2: 30, 3: 100, 4: 200 };
-const monthlyScanSeconds = (level, bonus = 0) => (MONTHLY_SCANS_BY_LEVEL[Math.min(4, Math.trunc(level))] + bonus) * SCAN_MINUTES * 60;
+const monthlyScanSeconds = (level, bonus = 0, streams = 0) => (((level === 2 && streams) || MONTHLY_SCANS_BY_LEVEL[Math.min(4, Math.trunc(level))]) + bonus) * SCAN_MINUTES * 60;
 const allowanceFor = (level, trial = false) => Math.min((MONTHLY_HOURS[level] ?? MONTHLY_HOURS[level > 4 ? 4 : 1]) * HOUR, trial ? TRIAL_HOURS * HOUR : Infinity);
 
 // Per person and server-wide. Each holds up to 100 MB of audio on disk while ElevenLabs
@@ -188,8 +189,8 @@ export async function userFor(req, env) {
     if (!access.ok || (await access.json()) !== true) throw new Refused(403, "This account hasn't been let in yet.");
   }
 
-  const [level, trial, bonus] = await Promise.all([levelOf(env, user.id, token), inTrial(env, user.id, token), bonusScans(env, user.id, token)]);
-  const known = { id: user.id, token, level, trial, bonus };
+  const [level, trial, bonus, streams] = await Promise.all([levelOf(env, user.id, token), inTrial(env, user.id, token), streamsIn(env, user.id, token, "bonus_scans"), streamsIn(env, user.id, token, "streams")]);
+  const known = { id: user.id, token, level, trial, bonus, streams };
   if (sessions.size > 5000) sessions.clear();
   sessions.set(token, { user: known, until: Date.now() + 60_000 });
   return known;
@@ -221,7 +222,8 @@ async function scanPersonFor(req, env) {
     vouched: true,
     level: Number(row.access_level) || 1,
     trial: Date.parse(row.trial_until ?? "") > Date.now(),
-    bonus: Math.max(0, Math.trunc(Number(row.bonus_scans) || 0)),
+    bonus: whole(row.bonus_scans),
+    streams: whole(row.streams),
   };
   if (sessions.size > 5000) sessions.clear();
   sessions.set(`scan:${person}`, { user: known, until: Date.now() + 60_000 });
@@ -279,12 +281,14 @@ async function inTrial(env, userId, token) {
   return Date.parse(row?.trial_until ?? "") > Date.now();
 }
 
-// Read apart too, so a database without bonus_scans still gives the plan's streams.
-async function bonusScans(env, userId, token) {
-  const res = await supabaseCall(env, `/rest/v1/user_data?select=bonus_scans&id=eq.${userId}`, token).catch(() => null);
+const whole = (value) => Math.max(0, Math.trunc(Number(value) || 0));
+
+/** One of user_data's counts of streams, read apart too, so a database without it still gives the plan's. */
+async function streamsIn(env, userId, token, column) {
+  const res = await supabaseCall(env, `/rest/v1/user_data?select=${column}&id=eq.${userId}`, token).catch(() => null);
   if (!res?.ok) return 0;
   const [row] = await res.json().catch(() => []);
-  return Math.max(0, Math.trunc(Number(row?.bonus_scans) || 0));
+  return whole(row?.[column]);
 }
 
 /** UTC, as caption_usage keys it. */
@@ -439,7 +443,7 @@ async function transcribe(req, res, env, user) {
   const scanning = use === "scan";
   const meter = !scanning ? CAPTIONS : unpaid ? UNPAID_SCANS : MONTHLY_SCANS;
   const allowance =
-    meter === UNPAID_SCANS ? (user.trial ? TRIAL_SCAN_SECONDS : FREE_SCAN_SECONDS) : meter === MONTHLY_SCANS ? monthlyScanSeconds(user.level, user.bonus) : allowanceFor(user.level, user.trial);
+    meter === UNPAID_SCANS ? (user.trial ? TRIAL_SCAN_SECONDS : FREE_SCAN_SECONDS) : meter === MONTHLY_SCANS ? monthlyScanSeconds(user.level, user.bonus, user.streams) : allowanceFor(user.level, user.trial);
   const spent = { code: meter === CAPTIONS ? "captions_spent" : "scans_spent", trial: user.trial, allowance };
   const refuseSpent = () => {
     if (meter === UNPAID_SCANS && user.trial) throw new Refused(402, `You've used the ${hours(allowance)} of stream listening in your free trial. Start your plan now to hear more.`, spent);

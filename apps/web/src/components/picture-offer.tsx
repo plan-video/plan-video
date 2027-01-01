@@ -9,10 +9,10 @@ import type { StartChoice } from "@/components/start-choice-dialog";
 import { createPlanStart, trialEndCharge } from "@/lib/start-plan-now";
 import { Button } from "@/components/ui/button";
 import type { CheckoutFrom } from "@/lib/billing";
-import { CREATOR, createCreatorOffer } from "@/lib/creator-offer";
+import { createCreatorOffer } from "@/lib/creator-offer";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
-import { START_BONUS_SCANS, TRIAL_CLIP_SCANS, TRIAL_DAYS, TRIAL_VOD_STREAMS, currency, formatPrice, planPrice, trialChargeDate, type Plan } from "@/lib/plans";
+import { CREATOR, START_BONUS_SCANS, TRIAL_CLIP_SCANS, TRIAL_DAYS, TRIAL_VOD_STREAMS, currency, formatPrice, planPrice, trialChargeDate, type Plan } from "@/lib/plans";
 
 export type PictureOfferOf = "watermark" | "timeline" | "styles" | "clips" | "vods";
 
@@ -42,8 +42,7 @@ const OFFERS: Record<PictureOfferOf, { moment?: PictureMoment; title: string; te
     moment: "youtube",
     title: msg("Send more streams to YouTube"),
     text: (trial) => (trial ? undefined : t("{plan} sends {count} streams a month to YouTube.", { plan: t(CREATOR.name), count: CREATOR.vodStreams })),
-    // The streams that come with starting now are for finding clips.
-    streams: { trial: TRIAL_VOD_STREAMS, month: CREATOR.vodStreams, now: CREATOR.vodStreams, extra: () => t("Plus {count} extra every month in Clip Studio", { count: START_BONUS_SCANS }) },
+    streams: { ...clipStreams(CREATOR), trial: TRIAL_VOD_STREAMS },
     from: "vods_limit",
   },
 };

@@ -1131,7 +1131,6 @@ function roomNow(counted, at, most) {
 var FREE_POSTS_PER_MONTH = 10;
 var [scheduledLimit, setScheduledLimit] = createSignal();
 var [accountsLimit, setAccountsLimit] = createSignal();
-var YEARLY_SAVING = msg("(-20% off)");
 var EUROPE = /^(Europe\/|Asia\/(Nicosia|Famagusta)$|Atlantic\/(Canary|Madeira|Azores|Faroe|Reykjavik)$|Arctic\/)/;
 var INDIA = /^Asia\/(Kolkata|Calcutta)$/;
 function currencyFor(timeZone2) {
@@ -1149,9 +1148,6 @@ function startingCurrency() {
 var [currency, setCurrencySignal] = createSignal(startingCurrency());
 function local(dollarsOrEuros, rupees) {
   return currency() === "inr" ? rupees : dollarsOrEuros;
-}
-function extraAccountPrice() {
-  return local(1, 99);
 }
 var PLANS = [
   {
@@ -1228,15 +1224,35 @@ var PLANS = [
     clipScans: 200,
     vodStreams: 200,
     builds: msg("Pro"),
-    features: [msg("Clip Studio, 200 streams a month"), msg("VOD Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")],
-    extraAccounts: {
-      included: 100,
-      get price() {
-        return extraAccountPrice();
-      }
-    }
+    features: [msg("Clip Studio, 200 streams a month"), msg("VOD Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")]
   }
 ];
+var FREE = PLANS[0];
+var STREAM_PRICES = [
+  { streams: 20, price: { monthly: 15, yearly: 12 }, rupees: { monthly: 1599, yearly: 1299 } },
+  { streams: 30, price: { monthly: 20, yearly: 16 }, rupees: { monthly: 2099, yearly: 1699 } },
+  { streams: 50, price: { monthly: 29, yearly: 23 }, rupees: { monthly: 3099, yearly: 2499 } },
+  { streams: 100, price: { monthly: 49, yearly: 39 }, rupees: { monthly: 5199, yearly: 4199 } },
+  { streams: 200, price: { monthly: 89, yearly: 71 }, rupees: { monthly: 9499, yearly: 7599 } }
+];
+var STREAM_STEPS = STREAM_PRICES.map((step) => step.streams);
+function creatorWith(streams) {
+  const step = STREAM_PRICES.find((item) => item.streams >= streams) ?? STREAM_PRICES.at(-1);
+  return {
+    id: "creator",
+    name: msg("Creator"),
+    text: msg("For creators who post every day."),
+    get price() {
+      return local(step.price, step.rupees);
+    },
+    accounts: 15,
+    captionHours: 10,
+    clipScans: step.streams,
+    vodStreams: step.streams,
+    features: []
+  };
+}
+var CREATOR = creatorWith(STREAM_STEPS[0]);
 
 // apps/web/src/lib/social.ts
 var POST_KINDS = [

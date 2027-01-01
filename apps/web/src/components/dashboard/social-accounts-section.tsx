@@ -11,13 +11,11 @@ import { Icon } from "@/components/ui/icon";
 import { useAuth } from "@/context/auth";
 import { setAccounts, type BillingSummary } from "@/lib/billing";
 import { t } from "@/lib/i18n";
-import { PLANS, accountLimit, formatPrice, planOfLevel, planPrice, priceNote, type Billing } from "@/lib/plans";
+import { CREATOR, accountLimit, extraAccountPrice, formatPrice, planOfLevel } from "@/lib/plans";
 import { connectedAccountCount } from "@/lib/social-connections";
 
 import { DashboardInfoActionRow, DashboardSurfaceSection } from "./shared";
 
-const AGENCY = PLANS.find((plan) => plan.extraAccounts)!;
-const INCLUDED = AGENCY.extraAccounts!.included;
 /** Must match the billing service. */
 const MOST = 1000;
 
@@ -31,18 +29,22 @@ export function DashboardSocialAccounts(props: {
     const id = auth.user()?.id;
     return id ? connectedAccountCount(id) : 0;
   };
-  const sellsMore = () => auth.accessLevel() >= 4;
+  const sellsMore = () => auth.accessLevel() > 1;
+  const plan = () => planOfLevel(auth.accessLevel());
+  const included = () => plan().accounts;
   const extra = () => props.summary?.extraAccounts ?? auth.extraAccounts();
   const most = () => accountLimit(auth.accessLevel(), extra());
 
   const [open, setOpen] = createSignal(false);
-  const [count, setCount] = createSignal(INCLUDED);
+  const [count, setCount] = createSignal(0);
   const [saving, setSaving] = createSignal(false);
-  const current = () => INCLUDED + extra();
+  const current = () => included() + extra();
   // Not below what's connected, so no account stops posting.
-  const lowest = () => Math.max(INCLUDED, used());
+  const lowest = () => Math.max(included(), used());
   const set = (value: number) => setCount(Math.min(MOST, Math.max(lowest(), Math.round(value) || lowest())));
-  const billing = (): Billing => (props.summary?.billingPeriod === "year" ? "yearly" : "monthly");
+  const yearly = () => props.summary?.billingPeriod === "year";
+  /** A month, with what they pay now as Stripe bills it, which an older price can make less than today's. */
+  const price = () => (props.summary?.amount ?? 0) / 100 / (yearly() ? 12 : 1) + (count() - current()) * extraAccountPrice();
 
   const save = async () => {
     if (saving()) return;
@@ -66,16 +68,17 @@ export function DashboardSocialAccounts(props: {
         description={
           <Show
             when={sellsMore()}
-            fallback={t("{plan} connects {count}, across all your workspaces. Agency connects {included}, then {price} a month each.", {
-              plan: t(planOfLevel(auth.accessLevel()).name),
+            fallback={t("{plan} connects {count}, across all your workspaces. {paid} connects {included}, then {price} a month each.", {
+              plan: t(plan().name),
               count: most(),
-              included: INCLUDED,
-              price: formatPrice(AGENCY.extraAccounts!.price),
+              paid: t(CREATOR.name),
+              included: CREATOR.accounts,
+              price: formatPrice(extraAccountPrice()),
             })}
           >
             {extra() > 0
-              ? t("{included} with Agency and {extra} more at {price} a month each, across all your workspaces.", { included: INCLUDED, extra: extra(), price: formatPrice(AGENCY.extraAccounts!.price) })
-              : t("{included} with Agency, across all your workspaces. Each one more is {price} a month.", { included: INCLUDED, price: formatPrice(AGENCY.extraAccounts!.price) })}
+              ? t("{included} with {plan} and {extra} more at {price} a month each, across all your workspaces.", { included: included(), plan: t(plan().name), extra: extra(), price: formatPrice(extraAccountPrice()) })
+              : t("{included} with {plan}, across all your workspaces. Each one more is {price} a month.", { included: included(), plan: t(plan().name), price: formatPrice(extraAccountPrice()) })}
           </Show>
         }
         action={
@@ -107,7 +110,7 @@ export function DashboardSocialAccounts(props: {
           <AlertDialogHeader>
             <AlertDialogTitle>{t("Social accounts")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t("Agency includes {included}. Each one more is {price} a month, billed with your plan.", { included: INCLUDED, price: formatPrice(AGENCY.extraAccounts!.price) })}
+              {t("{plan} includes {included}. Each one more is {price} a month, billed with your plan.", { plan: t(plan().name), included: included(), price: formatPrice(extraAccountPrice()) })}
             </AlertDialogDescription>
           </AlertDialogHeader>
 
@@ -152,12 +155,12 @@ export function DashboardSocialAccounts(props: {
 
           <div class="flex flex-col gap-1 text-xs leading-4 text-(--plane-text-tertiary)">
             <p>
-              <span class="text-(--plane-text-primary) tabular-nums">{formatPrice(planPrice(AGENCY, billing(), count()))}</span>
-              {t("/mo")} · {priceNote(AGENCY, billing(), count())}
+              <span class="text-(--plane-text-primary) tabular-nums">{formatPrice(price())}</span>
+              {t("/mo")} · {yearly() ? t("{price} billed yearly", { price: formatPrice(price() * 12) }) : t("Billed monthly")}
             </p>
             <Show when={count() > current()}>
               <p>
-                {billing() === "yearly"
+                {yearly()
                   ? t("The {count} added are charged today for what's left of this year.", { count: count() - current() })
                   : t("The {count} added are charged today for what's left of this month.", { count: count() - current() })}
               </p>
@@ -165,7 +168,7 @@ export function DashboardSocialAccounts(props: {
             <Show when={count() < current()}>
               <p>{t("The {count} taken off are credited on your next bill.", { count: current() - count() })}</p>
             </Show>
-            <Show when={lowest() > INCLUDED && count() === lowest()}>
+            <Show when={lowest() > included() && count() === lowest()}>
               <p>{t("You have {count} accounts connected. Disconnect some to go lower.", { count: used() })}</p>
             </Show>
           </div>

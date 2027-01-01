@@ -14,7 +14,7 @@ vi.stubGlobal("localStorage", {
 const { rememberCheckout, takeCheckout } = await import("./billing");
 
 it("a plan picked on /pricing before signing in is still picked after it, once", async () => {
-  rememberCheckout({ plan: "pro", billing: "yearly" });
-  expect(await takeCheckout()).toEqual({ plan: "pro", billing: "yearly", accounts: undefined });
+  rememberCheckout({ plan: "creator", billing: "yearly", streams: 50 });
+  expect(await takeCheckout()).toEqual({ plan: "creator", billing: "yearly", accounts: undefined, streams: 50 });
   expect(await takeCheckout()).toBeNull();
 });

@@ -14,15 +14,12 @@ import { useAuth } from "@/context/auth";
 import { dashboardRoute } from "@/hooks/use-project-route";
 import { captionTime, captionsOut, captionsOutMessage, closeCaptionsOut } from "@/lib/caption-allowance";
 import { t } from "@/lib/i18n";
-import { PLANS, planOfLevel } from "@/lib/plans";
+import { CREATOR } from "@/lib/plans";
 
 export function CaptionsOutDialog() {
   const auth = useAuth();
   const navigate = useNavigate();
-  const next = () => {
-    const level = auth.accessLevel();
-    return level >= PLANS.length ? null : planOfLevel(level + 1);
-  };
+  const next = () => (auth.accessLevel() > 1 ? null : CREATOR);
 
   const upgrade = () => {
     closeCaptionsOut();

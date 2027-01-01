@@ -10,7 +10,7 @@ Choose **New workspace** in the same menu. A new workspace starts with no accoun
 
 ## Invite your team
 
-On Pro and Agency, you can ask people into a workspace, as many as you like. Open the workspace's **General** page, enter their email under **Members**, pick a role and choose **Invite**. Someone without a plan.video account gets an email with a link to join. Someone who has one finds the invite in their workspace menu and Inbox. Each invite's row has its link, to send another way: it only works for the email invited.
+On paid plans, you can ask people into a workspace, as many as you like. Open the workspace's **General** page, enter their email under **Members**, pick a role and choose **Invite**. Someone without a plan.video account gets an email with a link to join. Someone who has one finds the invite in their workspace menu and Inbox. Each invite's row has its link, to send another way: it only works for the email invited.
 
 People see only the workspaces they're invited to, under **Shared with you** in the workspace menu. Their own workspaces stay theirs.
 
@@ -24,7 +24,7 @@ To review members' posts before they go out, turn on **Members need approval** u
 
 Change someone's role from the menu beside their name, or take them out with ×. The posts they made stay. To leave a workspace someone shared with you, open its **General** page and choose **Leave**.
 
-If the owner moves to a plan without team members, the workspace pauses for everyone else until they're back on Pro or Agency. Nobody is taken out.
+If the owner moves to a plan without team members, the workspace pauses for everyone else until they're back on a paid plan. Nobody is taken out.
 
 ## Delete a workspace
 

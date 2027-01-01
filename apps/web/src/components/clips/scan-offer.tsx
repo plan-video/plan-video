@@ -30,7 +30,8 @@ import { dashboardTheme } from "@/lib/dashboard-theme";
 import { findStreamLook } from "@/lib/facecam-find";
 import { intlLocale, t } from "@/lib/i18n";
 import {
-  PLANS,
+  CREATOR,
+  FREE,
   formatPrice,
   planPrice,
   TRIAL_CAPTION_HOURS,
@@ -50,8 +51,6 @@ import { TrialChoice, type TrialPick } from "@/components/trial-choice";
 import { StoryboardThumb } from "./clip-list";
 import { templateForNewClips } from "./clip-templates";
 
-const FREE = PLANS.find((plan) => plan.id === "free")!;
-const CREATOR = PLANS.find((plan) => plan.id === "creator")!;
 const SEEN_KEY = "clips-offer-seen:";
 const EASE_OUT = "cubic-bezier(0.2, 0, 0, 1)";
 /** Seconds into a clip its card shows: the hook is up by then. */

@@ -16,10 +16,8 @@ Once your video has captions, picking another style in the library changes them 
 | --- | --- |
 | Free | 15 minutes |
 | Creator | 10 hours |
-| Pro | 20 hours |
-| Agency | 40 hours |
 
-Your time resets on the 1st. During a [free trial](/docs/plans-and-billing#free-trial), you have 1 hour on any plan. A clip longer than what you have left is turned down.
+If you have Pro or Agency from before, you keep 20 or 40 hours. Your time resets on the 1st. During a [free trial](/docs/plans-and-billing#free-trial), you have 1 hour on any plan. A clip longer than what you have left is turned down.
 
 ## Styles
 

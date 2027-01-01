@@ -32,7 +32,7 @@ The code is the same either way, apart from Clip Studio's clip finding, which on
 | Setup | Sign up | A server, Supabase, an R2 bucket and Caddy |
 | Network apps | Already registered | You register one on each network, and each reviews it |
 | Updates | Arrive on their own | You pull and deploy them |
-| Plans | Free, Creator, Pro and Agency | Whatever you set in the database |
+| Plans | Free and Creator | Whatever you set in the database |
 | Cost | Free, or a paid plan | Your server and the APIs you use |
 
 ## Get help

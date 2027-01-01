@@ -1,7 +1,8 @@
 // The plan is always worked out afresh from the customer's Stripe subscriptions and written
 // to user_data.access_level (1 Free … 4 Agency), so late, repeated or out-of-order webhooks
-// still leave the right plan. Prices are found by lookup key (planvideo_<plan>_<billing>, made
-// by scripts/setup-stripe.mjs); Agency's extra accounts are a second line, planvideo_accounts_<billing>.
+// still leave the right plan. Prices are found by lookup key, made by scripts/setup-stripe.mjs:
+// planvideo_creator_<streams>_<billing> for the plan on sale, planvideo_<plan>_<billing> for the ones people
+// bought before it. Extra accounts are a second line, planvideo_accounts_<billing>.
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
@@ -18,8 +19,13 @@ const SIGNATURE_TOLERANCE = 5 * 60;
 
 export const lookupKey = (plan, billing) => `planvideo_${plan}_${billing}`;
 export const accountsKey = (billing) => `planvideo_accounts_${billing}`;
-export const ACCOUNTS_PLAN = "agency";
-export const INCLUDED_ACCOUNTS = 100;
+/** What Creator is sold with, in streams a month. STREAM_PRICES in apps/web/src/lib/plans.ts must match. */
+export const STREAM_STEPS = [20, 30, 50, 100, 200];
+export const streamsKey = (streams, billing) => `planvideo_creator_${streams}_${billing}`;
+/** Creator's streams before they were picked, in each studio. */
+const OLD_CREATOR_STREAMS = 30;
+/** Each one past these is paid for. ACCOUNTS_BY_LEVEL in services/publisher/accounts.mjs must match. */
+export const INCLUDED_ACCOUNTS = { creator: 15, pro: 40, agency: 100 };
 export const MAX_ACCOUNTS = 1000;
 /** Only for someone who has never had a subscription, and Checkout always takes a card. */
 export const TRIAL_DAYS = 7;
@@ -30,11 +36,11 @@ export const START_BONUS_SCANS = 10;
  * and taken off a monthly checkout while the offer lasts. scripts/setup-stripe.mjs makes the coupon. It comes off
  * the first invoice only, which on a yearly plan would be the whole year, so yearly checkouts don't get it.
  */
-export const COMEBACK = { coupon: "planvideo_comeback", percent: 30 };
+export const COMEBACK = { coupon: "planvideo_comeback_streams", percent: 30 };
 
-export function extrasFor(total) {
+export function extrasFor(plan, total) {
   if (typeof total !== "number" || !Number.isFinite(total)) return undefined;
-  return Math.max(0, Math.min(MAX_ACCOUNTS, Math.trunc(total)) - INCLUDED_ACCOUNTS);
+  return Math.max(0, Math.min(MAX_ACCOUNTS, Math.trunc(total)) - INCLUDED_ACCOUNTS[plan]);
 }
 
 export class Refused extends Error {
@@ -247,23 +253,32 @@ async function customerFor(env, user) {
   return { id: kept, currency: null };
 }
 
+/** Every price's lookup key, ten at a time: Stripe takes no more in one request. */
+export function priceKeys() {
+  const keys = BILLINGS.flatMap((billing) => [...STREAM_STEPS.map((streams) => streamsKey(streams, billing)), ...Object.keys(LEVELS).map((plan) => lookupKey(plan, billing)), accountsKey(billing)]);
+  return Array.from({ length: Math.ceil(keys.length / 10) }, (_, index) => keys.slice(index * 10, index * 10 + 10));
+}
+
 let priceCache;
 
 async function prices(env) {
   if (priceCache && priceCache.until > Date.now()) return priceCache.map;
-  const keys = [...Object.keys(LEVELS).flatMap((plan) => BILLINGS.map((billing) => lookupKey(plan, billing))), ...BILLINGS.map(accountsKey)];
-  const list = await stripe(env, "GET", "/prices", { active: true, lookup_keys: keys, limit: 100, expand: ["data.currency_options"] });
-  const map = new Map(list.data.map((price) => [price.lookup_key, price]));
+  const lists = await Promise.all(priceKeys().map((keys) => stripe(env, "GET", "/prices", { active: true, lookup_keys: keys, limit: 100, expand: ["data.currency_options"] })));
+  const map = new Map(lists.flatMap((list) => list.data).map((price) => [price.lookup_key, price]));
   priceCache = { map, until: Date.now() + 10 * 60_000 };
   return map;
 }
 
+/** `streams` only for Creator bought with a number of them. */
 export function planOfPrice(price) {
+  const creator = /^planvideo_creator_(\d+)_(monthly|yearly)$/.exec(price?.lookup_key ?? "");
+  if (creator) return { plan: "creator", billing: creator[2], streams: Number(creator[1]) };
   const match = /^planvideo_(creator|pro|agency)_(monthly|yearly)$/.exec(price?.lookup_key ?? "");
   if (match) return { plan: match[1], billing: match[2] };
   const plan = price?.metadata?.plan ?? price?.product?.metadata?.plan;
   if (!(plan in LEVELS)) return null;
-  return { plan, billing: price?.recurring?.interval === "year" ? "yearly" : "monthly" };
+  const streams = plan === "creator" ? Math.trunc(Number(price?.metadata?.streams)) || 0 : 0;
+  return { plan, billing: price?.recurring?.interval === "year" ? "yearly" : "monthly", ...(streams > 0 ? { streams } : {}) };
 }
 
 export function isAccountsPrice(price) {
@@ -291,15 +306,18 @@ export function bestSubscription(subscriptions) {
     const found = planOfPrice(planItem(sub.items?.data)?.price);
     if (!found) continue;
     const level = LEVELS[found.plan];
-    const extraAccounts = found.plan === ACCOUNTS_PLAN ? accountsItem(sub.items.data)?.quantity ?? 0 : 0;
-    if (!best || level > best.level) best = { sub, level, extraAccounts, ...found };
+    const extraAccounts = accountsItem(sub.items.data)?.quantity ?? 0;
+    if (!best || level > best.level || (level === best.level && streamsOf(found) > streamsOf(best))) best = { sub, level, extraAccounts, ...found };
   }
   return best;
 }
 
-/** A lower plan, or the same plan monthly instead of yearly, waits for renewal; upgrades charge now. */
+const streamsOf = (plan) => (plan.plan === "creator" ? plan.streams ?? OLD_CREATOR_STREAMS : 0);
+
+/** A lower plan, fewer streams, or the same plan monthly instead of yearly, waits for renewal; upgrades charge now. */
 export function waitsForRenewal(from, to) {
   if (LEVELS[to.plan] !== LEVELS[from.plan]) return LEVELS[to.plan] < LEVELS[from.plan];
+  if (streamsOf(to) !== streamsOf(from)) return streamsOf(to) < streamsOf(from);
   return from.billing === "yearly" && to.billing === "monthly";
 }
 
@@ -388,6 +406,7 @@ export async function syncCustomer(env, customer, knownUserId) {
   const plan = { customer, level, extras: best?.extraAccounts ?? 0 };
   if ((await rpc(env, "billing_set_plan", plan)) === true) {
     await setTrial(env, customer, trialSub);
+    await setStreams(env, customer, best);
     await setBonus(env, customer, best);
     await setConversion(env, customer, subscriptions);
     return level;
@@ -406,6 +425,7 @@ export async function syncCustomer(env, customer, knownUserId) {
   if (best) {
     await rpc(env, "billing_set_plan", { ...plan, person: userId });
     await setTrial(env, customer, trialSub);
+    await setStreams(env, customer, best);
     await setBonus(env, customer, best);
     await setConversion(env, customer, subscriptions);
   }
@@ -417,6 +437,11 @@ export async function syncCustomer(env, customer, knownUserId) {
 async function setTrial(env, customer, sub) {
   const until = sub?.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null;
   await rpc(env, "billing_set_trial", { customer, until }).catch((error) => console.error(`billing: trial for ${customer} not written: ${error.message}`));
+}
+
+/** The streams both studios share, or null for a plan from before they did, which has its own number in each. */
+async function setStreams(env, customer, best) {
+  await rpc(env, "billing_set_streams", { customer, streams: best?.streams ?? null }).catch((error) => console.error(`billing: streams for ${customer} not written: ${error.message}`));
 }
 
 /** Kept on the subscription, so plan switches keep it and a cancelled plan ends it. */
@@ -602,12 +627,12 @@ async function openCheckout(env, params) {
 async function checkout(env, user, body) {
   const plan = text(body, "plan");
   const billing = text(body, "billing");
+  const picked = body.streams === undefined ? undefined : Number(body.streams);
   if (!(plan in LEVELS) || !BILLINGS.includes(billing)) throw new Refused(400, "Pick a plan to buy.");
+  if (plan === "creator" && picked !== undefined && !STREAM_STEPS.includes(picked)) throw new Refused(400, "Pick how many streams you need.");
   const all = await prices(env);
-  const price = all.get(lookupKey(plan, billing));
-  if (!price) throw new Refused(503, "That plan can't be bought yet.");
   // Undefined when not asked: a switch then keeps the extras already paid for.
-  const asked = plan === ACCOUNTS_PLAN ? extrasFor(body.accounts) : undefined;
+  const asked = extrasFor(plan, body.accounts);
   const extras = asked ?? 0;
   const extrasPrice = all.get(accountsKey(billing));
   if (extras > 0 && !extrasPrice) throw new Refused(503, "Extra social accounts can't be bought yet.");
@@ -615,6 +640,12 @@ async function checkout(env, user, body) {
   const { id: customer, currency: billed } = await customerFor(env, user);
   const subscriptions = await subscriptionsOf(env, customer);
   const current = bestSubscription(subscriptions);
+  // Pro, Agency and Creator with its streams in each studio aren't sold any more: whoever has one can still change how it's billed.
+  const old = current?.plan === plan && !current.streams && picked === undefined;
+  if (plan !== "creator" && !old) throw new Refused(409, "That plan isn't sold any more. Pick Creator with the streams you need.");
+  const streams = old ? undefined : picked ?? STREAM_STEPS[0];
+  const price = all.get(old ? lookupKey(plan, billing) : streamsKey(streams, billing));
+  if (!price) throw new Refused(503, "That plan can't be bought yet.");
   if (current) {
     // What's owed comes first: a switch would bill on top of it and leave the plan still waiting.
     if (unpaidAfterTrial(current.sub)) {
@@ -622,16 +653,16 @@ async function checkout(env, user, body) {
       if (owed) return { pay: owed };
     }
     // By plan rather than price: someone on an older price of the same plan keeps it.
-    if (current.plan === plan && current.billing === billing) throw new Refused(409, "You're on this plan already.");
-    const kept = plan === ACCOUNTS_PLAN ? asked ?? current.extraAccounts : 0;
+    if (current.plan === plan && current.billing === billing && current.streams === streams) throw new Refused(409, "You're on this plan already.");
+    const kept = asked ?? (current.plan === plan ? current.extraAccounts : 0);
     if (isTrial(current.sub)) {
       await switchInTrial(env, current.sub, price, kept, extrasPrice);
       await syncCustomer(env, customer, user.id);
       return { updated: true };
     }
-    if (waitsForRenewal(current, { plan, billing })) {
+    if (waitsForRenewal(current, { plan, billing, streams })) {
       const at = await scheduleSwitch(env, current.sub, price, kept, extrasPrice);
-      return { scheduled: { plan, billing, at } };
+      return { scheduled: { plan, billing, ...(streams ? { streams } : {}), at } };
     }
     await releaseSchedule(env, current.sub);
     // One subscription bills one way, so both lines move at once, and Stripe's confirm page takes
@@ -742,6 +773,7 @@ async function account(env, user) {
   const summary = best
     ? {
         plan: best.plan,
+        ...(best.streams ? { streams: best.streams } : {}),
         billingPeriod: best.billing === "yearly" ? "year" : "month",
         amount: items.reduce((sum, item) => sum + (item.price.unit_amount ?? 0) * (item.quantity ?? 1), 0),
         // A price's own currency is euros even where it bills in dollars; the subscription says which.
@@ -797,11 +829,11 @@ async function invoices(env, user) {
 }
 
 async function setAccounts(env, user, body) {
-  const extras = extrasFor(body.accounts);
-  if (extras === undefined) throw new Refused(400, "Say how many social accounts you need.");
+  if (typeof body.accounts !== "number" || !Number.isFinite(body.accounts)) throw new Refused(400, "Say how many social accounts you need.");
   const customer = await existingCustomer(env, user.id);
   const current = customer ? await liveSubscription(env, customer) : null;
-  if (current?.plan !== ACCOUNTS_PLAN) throw new Refused(409, "More social accounts come with Agency. Move up to Agency first.");
+  if (!current) throw new Refused(409, "More social accounts come with a paid plan. Pick one first.");
+  const extras = extrasFor(current.plan, body.accounts);
   // A schedule would put the old count back at the renewal.
   if (idOf(current.sub.schedule)) throw new Refused(409, "Your plan changes at the renewal. Keep your plan to change your accounts.");
 

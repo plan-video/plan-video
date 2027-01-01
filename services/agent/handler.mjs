@@ -40,7 +40,7 @@ export const HOOKS_SPEND = "moments-hooks";
 const DEFAULT_FREE_SHARE = 0.5;
 /** Free accounts on one network share one Creator's day, agent and caption tools together. */
 const DEFAULT_NETWORK_BUDGET = DEFAULT_PERSON_BUDGET;
-/** A member can't read the owner's plan; teams come with Pro and Agency, so Pro's. */
+/** A member can't read whether the owner has Creator or Pro, so Pro's: a Pro team keeps its day. */
 const TEAM_LEVEL = 3;
 const DAY_SECONDS = 86_400;
 

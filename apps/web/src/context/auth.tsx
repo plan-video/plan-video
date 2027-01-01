@@ -47,7 +47,7 @@ type AuthContextValue = {
   hasAccess: Accessor<boolean>;
   isCheckingAccess: Accessor<boolean>;
   accessLevel: Accessor<number>;
-  /** Bought past the ones Agency includes. */
+  /** Bought past the ones the plan includes. */
   extraAccounts: Accessor<number>;
   /** Until then the plan and credits hold their defaults. */
   hasUserData: Accessor<boolean>;

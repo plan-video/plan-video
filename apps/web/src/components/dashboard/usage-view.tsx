@@ -16,7 +16,7 @@ import { voiceAllowance, voiceCharactersUsed, voiceSeconds } from "@/lib/voiceov
 import { cloudEnabled, cloudUsage } from "@/lib/cloud-storage";
 import { intlLocale, t } from "@/lib/i18n";
 import { MONTH_MS, sentPosts } from "@/lib/monthly-posts";
-import { PLANS, TRIAL_CAPTION_HOURS, accountsLimit, planOfLevel } from "@/lib/plans";
+import { CREATOR, TRIAL_CAPTION_HOURS, accountsLimit, planOfLevel } from "@/lib/plans";
 import { publisherUsage, type PublisherUsage } from "@/lib/publishing";
 import { connectedAccountCount, loadSocialConnections } from "@/lib/social-connections";
 import { formatBytes } from "@/lib/social-media";
@@ -217,14 +217,21 @@ export function DashboardUsageView() {
           )}
         </Show>
         <Show when={free()}>
-          <UpgradeRow text={t("Creator adds unlimited posts, posting to X, and {count} streams a month in Clip Studio and VOD Studio.", { count: PLANS[1]!.clipScans })} />
+          <UpgradeRow text={t("Creator adds unlimited posts, posting to X, and {count} streams a month in Clip Studio and VOD Studio.", { count: CREATOR.clipScans })} />
         </Show>
       </DashboardSurfaceSection>
 
       <PostsSection network={network} onRetry={() => void refetch()} />
 
       <Show when={!CLOSED_VIEWS.includes("clips") && (scans.loading || scans.latest)}>
-        <DashboardSurfaceSection title="Clip Studio" description={t("Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.")}>
+        <DashboardSurfaceSection
+          title={scans.latest?.shared ? t("Streams") : "Clip Studio"}
+          description={
+            scans.latest?.shared
+              ? t("Shared by Clip Studio and VOD Studio. A stream used in both counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.")
+              : t("Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.")
+          }
+        >
           <Show when={scans.latest} fallback={<Pending />}>
             {(now) => (
               <>
@@ -247,7 +254,7 @@ export function DashboardUsageView() {
         </DashboardSurfaceSection>
       </Show>
 
-      <Show when={!CLOSED_VIEWS.includes("vods") && (vods.loading || vods.latest)}>
+      <Show when={!CLOSED_VIEWS.includes("vods") && !(vods.latest?.shared && scans.latest?.shared) && (vods.loading || vods.latest)}>
         <DashboardSurfaceSection title="VOD Studio" description={t("A stream counts once, however many videos it's split into.")}>
           <Show when={vods.latest} fallback={<Pending />}>
             {(now) => (

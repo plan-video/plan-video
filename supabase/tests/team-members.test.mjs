@@ -155,9 +155,9 @@ before(async () => {
 });
 
 describe("inviting", () => {
-  test("nobody outside the workspace can invite, and Creator can't have a team", async () => {
+  test("nobody outside the workspace can invite, and Free can't have a team", async () => {
     await refuses(rpc(outsider.token, "invite_workspace_member", { owner: owner.id, workspace: W1, address: outsider.email, role: "member" }), "42501");
-    await setLevel(owner.id, 2);
+    await setLevel(owner.id, 1);
     await refuses(rpc(owner.token, "invite_workspace_member", { owner: owner.id, workspace: W1, address: member.email, role: "member" }), "P0001");
     await setLevel(owner.id, 3);
   });
@@ -533,13 +533,13 @@ describe("roles and leaving", () => {
   });
 
   test("a smaller plan pauses the team without losing it", async () => {
-    await setLevel(owner.id, 2);
+    await setLevel(owner.id, 1);
     await refuses(rpc(member.token, "team_workspace", { owner: owner.id, workspace: W1 }), "42501");
     await refuses(rpc(member.token, "save_team_workspace", { owner: owner.id, workspace: W1, slice: slice(), base: "x" }), "42501");
     assert.equal((await rpc(member.token, "my_team")).workspaces[0].state, "paused");
     assert.equal(await rpc(member.token, "has_access"), false);
     assert.equal((await rpc(owner.token, "workspace_team", { owner: owner.id, workspace: W1 })).paused, true);
-    await setLevel(owner.id, 4);
+    await setLevel(owner.id, 2);
     assert.equal((await rpc(member.token, "team_workspace", { owner: owner.id, workspace: W1 })).role, "member");
   });
 

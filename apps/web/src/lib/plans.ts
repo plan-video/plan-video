@@ -22,7 +22,7 @@ export type Plan = {
    */
   features: string[];
   recommended?: boolean;
-  /** Across all workspaces. services/publisher/accounts.mjs must match. */
+  /** Across all workspaces; a paid plan can add more at extraAccountPrice each. services/publisher/accounts.mjs and INCLUDED_ACCOUNTS in services/billing/handler.mjs must match. */
   accounts: number;
   /** Auto-captions a month. MONTHLY_HOURS in services/transcribe/handler.mjs must match. */
   captionHours: number;
@@ -30,7 +30,6 @@ export type Plan = {
   clipScans: number;
   /** Twitch streams VOD Studio sends to YouTube a month, or on Free ever. private.vod_allowance in the latest migration that defines it must match. */
   vodStreams: number;
-  extraAccounts?: { included: number; price: number };
 };
 
 /** Networks only paid plans can connect: X charges for posting through its API. */
@@ -63,8 +62,6 @@ const [accountsLimit, setAccountsLimit] = createSignal<number | undefined>();
 export { accountsLimit, setAccountsLimit };
 
 export const YEARLY_PERCENT = "20%";
-
-export const YEARLY_SAVING = msg("(-20% off)");
 
 export type Currency = "usd" | "eur" | "inr";
 
@@ -102,7 +99,7 @@ function local<T>(dollarsOrEuros: T, rupees: T): T {
   return currency() === "inr" ? rupees : dollarsOrEuros;
 }
 
-/** Agency's accounts past the 100 it includes, a month, billed monthly or yearly alike. */
+/** One account past the ones a paid plan includes, a month, billed monthly or yearly alike. */
 export function extraAccountPrice(): number {
   return local(1, 99);
 }
@@ -183,14 +180,41 @@ export const PLANS: Plan[] = [
     vodStreams: 200,
     builds: msg("Pro"),
     features: [msg("Clip Studio, 200 streams a month"), msg("VOD Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")],
-    extraAccounts: {
-      included: 100,
-      get price() {
-        return extraAccountPrice();
-      },
-    },
   },
 ];
+
+export const FREE = PLANS[0]!;
+
+/** What Creator is sold with: the streams a month, and the price that goes with them. The first is the plan as it starts. */
+const STREAM_PRICES: { streams: number; price: Record<Billing, number>; rupees: Record<Billing, number> }[] = [
+  { streams: 20, price: { monthly: 15, yearly: 12 }, rupees: { monthly: 1599, yearly: 1299 } },
+  { streams: 30, price: { monthly: 20, yearly: 16 }, rupees: { monthly: 2099, yearly: 1699 } },
+  { streams: 50, price: { monthly: 29, yearly: 23 }, rupees: { monthly: 3099, yearly: 2499 } },
+  { streams: 100, price: { monthly: 49, yearly: 39 }, rupees: { monthly: 5199, yearly: 4199 } },
+  { streams: 200, price: { monthly: 89, yearly: 71 }, rupees: { monthly: 9499, yearly: 7599 } },
+];
+
+export const STREAM_STEPS = STREAM_PRICES.map((step) => step.streams);
+
+/** Creator as it's sold, with this many streams a month for both studios. PLANS has the plans people bought before, with their streams in each. */
+export function creatorWith(streams: number): Plan {
+  const step = STREAM_PRICES.find((item) => item.streams >= streams) ?? STREAM_PRICES.at(-1)!;
+  return {
+    id: "creator",
+    name: msg("Creator"),
+    text: msg("For creators who post every day."),
+    get price() {
+      return local(step.price, step.rupees);
+    },
+    accounts: 15,
+    captionHours: 10,
+    clipScans: step.streams,
+    vodStreams: step.streams,
+    features: [],
+  };
+}
+
+export const CREATOR = creatorWith(STREAM_STEPS[0]!);
 
 /** The plan for a user_data.access_level: 1 Free, 2 Creator, 3 Pro, 4 Agency. */
 export function planOfLevel(level: number): Plan {
@@ -203,9 +227,8 @@ export function accountLimit(level: number, extra = 0): number {
 
 /** Accounts past the included ones cost the same billed monthly or yearly. */
 export function planPrice(plan: Plan, billing: Billing, accounts?: number): number {
-  const extra = plan.extraAccounts;
-  const added = extra && accounts ? Math.max(0, accounts - extra.included) * extra.price : 0;
-  return plan.price[billing] + added;
+  const extra = plan.id === "free" ? 0 : Math.max(0, (accounts ?? 0) - plan.accounts);
+  return plan.price[billing] + extra * extraAccountPrice();
 }
 
 /** Plan text that names the price of one more account, which is "{price}" in the words. */
@@ -237,12 +260,6 @@ export function trialNote(plan: Plan, billing: Billing, accounts?: number): stri
 
 /** When a free trial started today first charges. */
 export const trialChargeDate = () => new Intl.DateTimeFormat(intlLocale(), { month: "short", day: "numeric" }).format(Date.now() + TRIAL_DAYS * 86_400_000);
-
-/** What starting a free trial today charges, and when the first charge comes. */
-export function trialCharge(plan: Plan, billing: Billing, accounts?: number): string {
-  const first = planPrice(plan, billing, accounts) * (billing === "yearly" ? 12 : 1);
-  return t("{free} today, {price} on {date}. Cancel anytime.", { free: formatPrice(0), price: formatPrice(first), date: trialChargeDate() });
-}
 
 /** What a free trial holds back, said wherever the trial is offered. */
 export function trialLimits(): string {

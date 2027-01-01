@@ -3,7 +3,7 @@
 // /etc/plan-video/billing.env. --no-webhook for local testing with
 // `stripe listen --forward-to localhost:5173/api/billing/webhook`.
 
-import { BILLINGS, COMEBACK, LEVELS, STRIPE_VERSION, accountsKey, form, lookupKey } from "../handler.mjs";
+import { BILLINGS, COMEBACK, STRIPE_VERSION, accountsKey, form, lookupKey, priceKeys, streamsKey } from "../handler.mjs";
 
 const key = process.env.STRIPE_SECRET_KEY;
 const publicUrl = (process.env.PUBLIC_URL || "https://plan.video").replace(/\/$/, "");
@@ -14,13 +14,33 @@ if (!key) {
 }
 
 /** Must match lib/plans.ts; yearly is billed as 12 of its month. Rupees are about the dollar price, rounded. */
-const PRICES = {
-  creator: { name: "Creator", monthly: 19, yearly: 15, rupees: { monthly: 1999, yearly: 1599 } },
-  pro: { name: "Pro", monthly: 39, yearly: 31, rupees: { monthly: 4199, yearly: 3299 } },
-  agency: { name: "Agency", monthly: 99, yearly: 79, rupees: { monthly: 10599, yearly: 8399 } },
+const STREAMS = {
+  20: { monthly: 15, yearly: 12, rupees: { monthly: 1599, yearly: 1299 } },
+  30: { monthly: 20, yearly: 16, rupees: { monthly: 2099, yearly: 1699 } },
+  50: { monthly: 29, yearly: 23, rupees: { monthly: 3099, yearly: 2499 } },
+  100: { monthly: 49, yearly: 39, rupees: { monthly: 5199, yearly: 4199 } },
+  200: { monthly: 89, yearly: 71, rupees: { monthly: 9499, yearly: 7599 } },
 };
-const ACCOUNT_PRICE = 1;
-const ACCOUNT_RUPEES = 99;
+
+/**
+ * What a subscription can be for, a product each: Stripe's portal takes ten at most. Checkout sells only the ones with
+ * streams; the others are for whoever bought them before, who keep their price.
+ */
+const PLANS = [
+  ...Object.entries(STREAMS).map(([streams, spec]) => ({ ...spec, name: `Creator, ${streams} streams a month`, about: { plan: "creator", streams }, lookup: (billing) => streamsKey(streams, billing) })),
+  { name: "Creator", monthly: 19, yearly: 15, rupees: { monthly: 1999, yearly: 1599 }, about: { plan: "creator" }, lookup: (billing) => lookupKey("creator", billing) },
+  { name: "Pro", monthly: 39, yearly: 31, rupees: { monthly: 4199, yearly: 3299 }, about: { plan: "pro" }, lookup: (billing) => lookupKey("pro", billing) },
+  { name: "Agency", monthly: 99, yearly: 79, rupees: { monthly: 10599, yearly: 8399 }, about: { plan: "agency" }, lookup: (billing) => lookupKey("agency", billing) },
+];
+const ACCOUNTS = {
+  name: "extra social account",
+  description: "One more social account, past the ones the plan includes.",
+  monthly: 1,
+  yearly: 1,
+  rupees: { monthly: 99, yearly: 99 },
+  about: { addon: "accounts" },
+  lookup: accountsKey,
+};
 
 // Europe pays in euros, India in rupees (so UPI can pay) and everyone else in dollars at the euro
 // number. Both are currency options on each euro price, so a price keeps its id and subscribers when
@@ -59,31 +79,39 @@ const mode = key.startsWith("sk_live") || key.startsWith("rk_live") ? "LIVE" : "
 console.log(`Setting up Stripe (${mode} mode) for ${publicUrl}`);
 
 const products = (await stripe("GET", "/products", { limit: 100, active: true })).data;
-const existingPrices = new Map(
-  (
-    await stripe("GET", "/prices", {
-      active: true,
-      limit: 100,
-      expand: ["data.currency_options"],
-      lookup_keys: [...Object.keys(LEVELS).flatMap((plan) => BILLINGS.map((b) => lookupKey(plan, b))), ...BILLINGS.map(accountsKey)],
-    })
-  ).data.map((price) => [price.lookup_key, price]),
-);
+const existingPrices = new Map();
+for (const keys of priceKeys()) {
+  const found = await stripe("GET", "/prices", { active: true, limit: 100, expand: ["data.currency_options"], lookup_keys: keys });
+  for (const price of found.data) existingPrices.set(price.lookup_key, price);
+}
 
-const portalProducts = [];
-for (const plan of Object.keys(LEVELS)) {
-  const spec = PRICES[plan];
-  let product = products.find((item) => item.metadata?.app === "planvideo" && item.metadata?.plan === plan);
+/** Software as a service. Stripe's Managed Payments won't sell a product without a tax code. */
+const TAX_CODE = "txcd_10103000";
+
+/** Makes what's missing of a product and its two prices, and returns their ids. */
+async function setUp(spec) {
+  const about = { app: "planvideo", ...spec.about };
+  const same = (item) => ["app", "plan", "streams", "addon"].every((field) => (item.metadata?.[field] ?? "") === (about[field] ?? ""));
+  let product = products.find(same);
   if (!product) {
-    product = await stripe("POST", "/products", { name: `plan.video ${spec.name}`, metadata: { app: "planvideo", plan } });
+    product = await stripe("POST", "/products", { name: `plan.video ${spec.name}`, description: spec.description, tax_code: TAX_CODE, metadata: about });
     console.log(`  made product ${product.id} (${spec.name})`);
+  } else if (spec.description && product.description !== spec.description) {
+    product = await stripe("POST", `/products/${product.id}`, { description: spec.description });
+    console.log(`  updated what ${product.id} (${spec.name}) says`);
+  }
+
+  if (!product.tax_code) {
+    product = await stripe("POST", `/products/${product.id}`, { tax_code: TAX_CODE });
+    console.log(`  gave ${product.id} (${spec.name}) a tax code`);
   }
 
   const ids = [];
   for (const billing of BILLINGS) {
-    const lookup = lookupKey(plan, billing);
-    const cents = billing === "yearly" ? spec.yearly * 12 * 100 : spec.monthly * 100;
-    const paise = spec.rupees[billing] * (billing === "yearly" ? 12 : 1) * 100;
+    const lookup = spec.lookup(billing);
+    const months = billing === "yearly" ? 12 : 1;
+    const cents = spec[billing] * months * 100;
+    const paise = spec.rupees[billing] * months * 100;
     const interval = billing === "yearly" ? "year" : "month";
     let price = existingPrices.get(lookup);
     const fits =
@@ -106,13 +134,13 @@ for (const plan of Object.keys(LEVELS)) {
         transfer_lookup_key: true,
         // What the plan costs is what's paid, tax included: Stripe takes VAT and sales tax out of it.
         tax_behavior: "inclusive",
-        metadata: { app: "planvideo", plan, billing },
+        metadata: { ...about, billing },
       });
-      // The old price loses its lookup key, so its metadata tells the billing service which plan it is.
+      // The old price loses its lookup key, so its metadata tells the billing service what it is.
       if (old) {
         // Stripe won't archive a product's default price, so the new one becomes the default first.
         if (product.default_price === old.id) product = await stripe("POST", `/products/${product.id}`, { default_price: price.id });
-        await stripe("POST", `/prices/${old.id}`, { active: false, metadata: { app: "planvideo", plan, billing } });
+        await stripe("POST", `/prices/${old.id}`, { active: false, metadata: { ...about, billing } });
       }
       console.log(`  made price ${price.id} ${lookup} €/$${cents / 100}/${interval}`);
     } else if (!hasOptions(price, cents, paise)) {
@@ -121,62 +149,15 @@ for (const plan of Object.keys(LEVELS)) {
     } else console.log(`  price ${lookup} is up to date`);
     ids.push(price.id);
   }
-  portalProducts.push({ product: product.id, prices: ids });
+  return { product: product.id, prices: ids };
 }
 
-{
-  let product = products.find((item) => item.metadata?.app === "planvideo" && item.metadata?.addon === "accounts");
-  if (!product) {
-    product = await stripe("POST", "/products", {
-      name: "plan.video extra social account",
-      description: "One more social account on Agency, past the 100 it includes.",
-      metadata: { app: "planvideo", addon: "accounts" },
-    });
-    console.log(`  made product ${product.id} (extra social account)`);
-  }
-  for (const billing of BILLINGS) {
-    const lookup = accountsKey(billing);
-    const cents = ACCOUNT_PRICE * 100 * (billing === "yearly" ? 12 : 1);
-    const paise = ACCOUNT_RUPEES * 100 * (billing === "yearly" ? 12 : 1);
-    const interval = billing === "yearly" ? "year" : "month";
-    let price = existingPrices.get(lookup);
-    const fits =
-      price &&
-      price.product === product.id &&
-      price.unit_amount === cents &&
-      price.currency === "eur" &&
-      price.recurring?.interval === interval &&
-      price.tax_behavior === "inclusive";
-    if (fits) {
-      if (hasOptions(price, cents, paise)) console.log(`  price ${lookup} is up to date`);
-      else {
-        await stripe("POST", `/prices/${price.id}`, { currency_options: options(cents, paise) });
-        console.log(`  added $${cents / 100} and ₹${paise / 100}/${interval} to ${lookup}`);
-      }
-      continue;
-    }
-    const old = price;
-    price = await stripe("POST", "/prices", {
-      product: product.id,
-      currency: "eur",
-      unit_amount: cents,
-      recurring: { interval },
-      currency_options: options(cents, paise),
-      lookup_key: lookup,
-      transfer_lookup_key: true,
-      tax_behavior: "inclusive",
-      metadata: { app: "planvideo", addon: "accounts", billing },
-    });
-    if (old) {
-      if (product.default_price === old.id) product = await stripe("POST", `/products/${product.id}`, { default_price: price.id });
-      await stripe("POST", `/prices/${old.id}`, { active: false, metadata: { app: "planvideo", addon: "accounts", billing } });
-    }
-    console.log(`  made price ${price.id} ${lookup} €/$${cents / 100}/${interval}`);
-  }
-}
+const portalProducts = [];
+for (const plan of PLANS) portalProducts.push(await setUp(plan));
+await setUp(ACCOUNTS);
 
-// The offer emailed when a free trial ends unpaid. Plans only, not Agency's extra accounts. A coupon can't be
-// changed once made: to change it, delete it in the Stripe dashboard and run this again.
+// The offer emailed when a free trial ends unpaid. Plans only, not extra accounts. A coupon can't be
+// changed once made, the products it's for included: to change it, give it a new id in handler.mjs and run this again.
 {
   const wanted = { percent_off: COMEBACK.percent, duration: "once" };
   const found = await stripe("GET", `/coupons/${COMEBACK.coupon}`).catch(() => null);
@@ -190,7 +171,7 @@ for (const plan of Object.keys(LEVELS)) {
     });
     console.log(`  made coupon ${COMEBACK.coupon}`);
   } else if (Object.entries(wanted).some(([field, value]) => found[field] !== value)) {
-    console.log(`  coupon ${COMEBACK.coupon} differs from the offer the email makes: delete it in Stripe and run this again`);
+    console.log(`  coupon ${COMEBACK.coupon} differs from the offer the email makes: give it a new id in handler.mjs and run this again`);
   } else console.log(`  coupon ${COMEBACK.coupon} is up to date`);
 }
 

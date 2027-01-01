@@ -10,6 +10,7 @@ import { showClipsOut, type ClipsOut } from "@/lib/clips-allowance";
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { askYouTube } from "@/lib/publishing";
 import { t } from "@/lib/i18n";
+import { planStreams, sharedStreamsUsed } from "@/lib/clip-scans";
 import { TRIAL_VOD_STREAMS, planOfLevel } from "@/lib/plans";
 import type { Storyboard } from "@/lib/stream-clips";
 import { supabase } from "@/lib/supabase";
@@ -210,7 +211,7 @@ function failed(error: { message?: string; hint?: string; details?: string } | n
   }
   if (error?.hint === "vod_month_spent") {
     const allowance = Number(error.details) || 0;
-    throw new VodError(t("You've sent this month's {count} streams. More come with a bigger plan, or next month.", { count: allowance }), 402, "vod_month_spent", allowance);
+    throw new VodError(t("You've used this month's {count} streams. More come with a bigger plan, or next month.", { count: allowance }), 402, "vod_month_spent", allowance);
   }
   if (error?.hint === "vod_stream_hours") {
     const left = Number(error.details) || 0;
@@ -616,17 +617,23 @@ const thisMonth = () => `${new Date().toISOString().slice(0, 7)}-01`;
 
 /**
  * The streams counted and how many the plan sends, as private.take_vod_stream counts them: this month's, or
- * on Free (`ever`) every stream ever, as Free sends one to try.
+ * on Free (`ever`) every stream ever, as Free sends one to try. `shared`: Clip Studio's count too.
  */
-export async function monthOfStreams(userId: string): Promise<{ allowance: number; counted: string[]; ever: boolean }> {
+export async function monthOfStreams(userId: string): Promise<{ allowance: number; counted: string[]; ever: boolean; shared: boolean }> {
   const plan = await db().from("user_data").select("access_level,trial_until").eq("id", userId).maybeSingle();
   const level = plan.data?.access_level ?? 1;
   const trial = Date.parse(plan.data?.trial_until ?? "") > Date.now();
   const ever = level <= 1 && !trial;
+  const own = level >= 2 && !trial ? await planStreams(userId, level) : undefined;
+  if (own?.shared) {
+    const counted = await sharedStreamsUsed(userId);
+    if (!counted) throw new VodError(t("Couldn't load your streams. Try again in a moment."));
+    return { allowance: own.streams + own.bonus, counted, ever, shared: true };
+  }
   const query = db().from("vod_usage").select("vod").eq("user_id", userId);
   const usage = await (ever ? query : query.eq("month", thisMonth()));
   if (usage.error) failed(usage.error);
-  return { allowance: allowanceOf(level, trial), counted: [...new Set((usage.data ?? []).map((row) => row.vod))], ever };
+  return { allowance: allowanceOf(level, trial), counted: [...new Set((usage.data ?? []).map((row) => row.vod))], ever, shared: false };
 }
 
 /**

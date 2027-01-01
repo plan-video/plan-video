@@ -47,9 +47,9 @@ export function clipsOutTitle(info: ClipsOut) {
   if (info.code === "clips_watermark") return t("Download without the watermark");
   if (info.code === "timeline_export") return t("Open in Premiere Pro or Resolve");
   if (info.code === "own_styles") return t("Create your own styles");
-  if (info.code === "clips_month_spent") return t("You've used this month's stream scans");
+  // Both studios can share them, so neither is named.
+  if (info.code === "clips_month_spent" || info.code === "vods_month_spent") return t("You've used this month's streams");
   if (info.code === "vods_free_spent") return t("You've sent your free stream to YouTube");
-  if (info.code === "vods_month_spent") return t("You've sent this month's streams to YouTube");
   if (info.code === "vods_trial_spent") return t("You've sent your trial's streams to YouTube");
   return t("You've used your trial's stream scans");
 }

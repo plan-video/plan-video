@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 
 import { bestSubscription, form, handleBilling, planOfPrice, syncCustomer, verifySignature } from "./handler.mjs";
 
+const PRICES = ["creator_20_monthly", "creator_20_yearly", "creator_50_monthly", "creator_50_yearly", "creator_monthly", "creator_yearly", "pro_monthly", "pro_yearly", "agency_monthly", "agency_yearly", "accounts_monthly", "accounts_yearly"];
 const sub = (status, lookup_key, extra = {}) => ({ id: `sub_${lookup_key}_${status}`, status, items: { data: [{ price: { lookup_key } }] }, ...extra });
 
 test("form encodes nested objects and arrays the way Stripe reads them", () => {
@@ -16,6 +17,10 @@ test("planOfPrice reads the lookup key, then metadata", () => {
   assert.deepEqual(planOfPrice({ lookup_key: "planvideo_pro_yearly" }), { plan: "pro", billing: "yearly" });
   assert.deepEqual(planOfPrice({ lookup_key: "old", metadata: { plan: "agency" }, recurring: { interval: "month" } }), { plan: "agency", billing: "monthly" });
   assert.equal(planOfPrice({ lookup_key: "something_else" }), null);
+  assert.deepEqual(planOfPrice({ lookup_key: "planvideo_creator_50_yearly" }), { plan: "creator", billing: "yearly", streams: 50 });
+  assert.deepEqual(planOfPrice({ lookup_key: null, metadata: { plan: "creator", streams: "50" }, recurring: { interval: "month" } }), { plan: "creator", billing: "monthly", streams: 50 });
+  // Creator from before its streams were picked has none.
+  assert.deepEqual(planOfPrice({ lookup_key: "planvideo_creator_monthly" }), { plan: "creator", billing: "monthly" });
 });
 
 test("bestSubscription keeps the highest plan still paid for", () => {
@@ -24,6 +29,7 @@ test("bestSubscription keeps the highest plan still paid for", () => {
   const best = bestSubscription([sub("active", "planvideo_creator_yearly"), sub("past_due", "planvideo_pro_monthly"), sub("unpaid", "planvideo_agency_monthly")]);
   assert.equal(best.plan, "pro");
   assert.equal(best.level, 3);
+  assert.equal(bestSubscription([sub("active", "planvideo_creator_20_monthly"), sub("active", "planvideo_creator_100_monthly"), sub("active", "planvideo_creator_monthly")]).streams, 100);
 });
 
 test("checkout charges in the currency shown, unless the customer is already billed in one", async () => {
@@ -70,9 +76,16 @@ test("waitsForRenewal holds back smaller plans and yearly to monthly", async () 
   assert.equal(waitsForRenewal({ plan: "pro", billing: "monthly" }, { plan: "pro", billing: "yearly" }), false);
   assert.equal(waitsForRenewal({ plan: "creator", billing: "yearly" }, { plan: "pro", billing: "monthly" }), false);
   assert.equal(waitsForRenewal({ plan: "agency", billing: "monthly" }, { plan: "pro", billing: "yearly" }), true);
+  const creator = (streams, billing = "monthly") => ({ plan: "creator", billing, streams });
+  assert.equal(waitsForRenewal(creator(50), creator(20, "yearly")), true);
+  assert.equal(waitsForRenewal(creator(20, "yearly"), creator(50)), false);
+  assert.equal(waitsForRenewal(creator(50, "yearly"), creator(50)), true);
+  // Creator from before its streams were picked has 30.
+  assert.equal(waitsForRenewal(creator(undefined), creator(20)), true);
+  assert.equal(waitsForRenewal(creator(undefined), creator(50)), false);
 });
 
-test("bestSubscription finds the plan whichever line comes first, and counts Agency's extra accounts", async () => {
+test("bestSubscription finds the plan whichever line comes first, and counts the extra accounts", async () => {
   const { isAccountsPrice } = await import("./handler.mjs");
   const lines = (...items) => ({ id: "sub_x", status: "active", items: { data: items } });
   const extra = { price: { lookup_key: "planvideo_accounts_monthly" }, quantity: 25 };
@@ -86,20 +99,26 @@ test("bestSubscription finds the plan whichever line comes first, and counts Age
   assert.equal(best.plan, "agency");
   assert.equal(best.extraAccounts, 25);
   assert.equal(bestSubscription([lines(agency)]).extraAccounts, 0);
-  // Only Agency sells them; a stray line elsewhere doesn't count.
-  assert.equal(bestSubscription([lines(extra, { price: { lookup_key: "planvideo_pro_yearly" } })]).extraAccounts, 0);
+  assert.equal(bestSubscription([lines(extra, { price: { lookup_key: "planvideo_creator_20_monthly" } })]).extraAccounts, 25);
 });
 
-test("extrasFor turns the accounts asked for into the ones past Agency's 100", async () => {
+test("extrasFor turns the accounts asked for into the ones past what the plan includes", async () => {
   const { extrasFor } = await import("./handler.mjs");
-  assert.equal(extrasFor(100), 0);
-  assert.equal(extrasFor(40), 0);
-  assert.equal(extrasFor(150), 50);
-  assert.equal(extrasFor(150.7), 50);
-  assert.equal(extrasFor(5000), 900);
-  assert.equal(extrasFor("150"), undefined);
-  assert.equal(extrasFor(Number.NaN), undefined);
-  assert.equal(extrasFor(undefined), undefined);
+  assert.equal(extrasFor("agency", 100), 0);
+  assert.equal(extrasFor("agency", 40), 0);
+  assert.equal(extrasFor("agency", 150.7), 50);
+  assert.equal(extrasFor("creator", 40), 25);
+  assert.equal(extrasFor("pro", 40), 0);
+  assert.equal(extrasFor("agency", 5000), 900);
+  assert.equal(extrasFor("agency", "150"), undefined);
+  assert.equal(extrasFor("agency", Number.NaN), undefined);
+  assert.equal(extrasFor("agency", undefined), undefined);
+});
+
+test("the prices are asked for ten at a time, as many as Stripe takes", async () => {
+  const { priceKeys } = await import("./handler.mjs");
+  assert.ok(priceKeys().every((keys) => keys.length <= 10));
+  assert.ok(["planvideo_creator_200_yearly", "planvideo_creator_monthly", "planvideo_pro_yearly", "planvideo_accounts_monthly"].every((key) => priceKeys().flat().includes(key)));
 });
 
 test("end, for a deleted account, expires open checkouts and cancels every subscription not over yet, on every page", async (t) => {
@@ -148,7 +167,7 @@ test("end, for a deleted account, expires open checkouts and cancels every subsc
   ]);
 });
 
-test("checkout moving up to Agency with more accounts moves both lines at once, charged now", async (t) => {
+test("more streams with extra accounts on the plan moves both lines at once, charged now", async (t) => {
   const posts = [];
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const { pathname } = new URL(url);
@@ -158,14 +177,14 @@ test("checkout moving up to Agency with more accounts moves both lines at once, 
     if (pathname === "/rest/v1/rpc/billing_set_plan") return Response.json(true);
     if (pathname === "/v1/customers/cus_1") return Response.json({ id: "cus_1" });
     if (pathname === "/v1/prices")
-      return Response.json({ data: ["creator_monthly", "pro_monthly", "pro_yearly", "agency_monthly", "accounts_monthly"].map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}` })) });
+      return Response.json({ data: PRICES.map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}` })) });
     if (pathname === "/v1/subscriptions" && method === "GET")
-      return Response.json({ data: [{ id: "sub_1", status: "active", items: { data: [{ id: "si_plan", price: { lookup_key: "planvideo_pro_monthly" } }] } }] });
+      return Response.json({ data: [{ id: "sub_1", status: "active", items: { data: [{ id: "si_plan", price: { lookup_key: "planvideo_creator_20_monthly" } }, { id: "si_acc", quantity: 10, price: { lookup_key: "planvideo_accounts_monthly" } }] } }] });
     if (method === "POST" && pathname.startsWith("/v1/")) posts.push({ path: pathname, body: new URLSearchParams(init.body) });
     return Response.json({});
   });
 
-  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ plan: "agency", billing: "monthly", accounts: 110 }))]), {
+  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ plan: "creator", billing: "yearly", streams: 50 }))]), {
     method: "POST",
     headers: { authorization: `Bearer x.${Buffer.from("{}").toString("base64url")}.y` },
   });
@@ -179,15 +198,16 @@ test("checkout moving up to Agency with more accounts moves both lines at once, 
   assert.deepEqual(posts.map((post) => post.path), ["/v1/subscriptions/sub_1"]);
   const body = posts[0].body;
   assert.equal(body.get("items[0][id]"), "si_plan");
-  assert.equal(body.get("items[0][price]"), "price_agency_monthly");
-  assert.equal(body.get("items[1][price]"), "price_accounts_monthly");
+  assert.equal(body.get("items[0][price]"), "price_creator_50_yearly");
+  assert.equal(body.get("items[1][id]"), "si_acc");
+  assert.equal(body.get("items[1][price]"), "price_accounts_yearly");
   assert.equal(body.get("items[1][quantity]"), "10");
   assert.equal(body.get("proration_behavior"), "always_invoice");
   assert.equal(body.get("payment_behavior"), "pending_if_incomplete");
 });
 
-/** Calls a billing route as a signed-in person, with Stripe and the database answered by `answer`. */
-async function asPerson(t, path, body, answer, verb = "POST") {
+/** Calls a billing route as a signed-in person, with Stripe and the database answered by `answer`. One `id` is let through 30 times a minute. */
+async function asPerson(t, path, body, answer, verb = "POST", id = "user-1") {
   const sent = [];
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const { pathname, searchParams } = new URL(url);
@@ -196,14 +216,15 @@ async function asPerson(t, path, body, answer, verb = "POST") {
     sent.push({ method, path: pathname, headers: init.headers ?? {}, body: method === "GET" ? form : pathname.startsWith("/rest/") ? JSON.parse(init.body) : form });
     const answered = await answer?.(method, pathname, form);
     if (answered) return answered;
-    if (pathname === "/auth/v1/user") return Response.json({ id: "user-1", email: "a@b.test" });
+    if (pathname === "/auth/v1/user") return Response.json({ id, email: "a@b.test" });
     if (pathname === "/rest/v1/rpc/billing_user") return Response.json([{ stripe_customer_id: "cus_1", access_level: 1 }]);
     if (pathname === "/rest/v1/rpc/billing_set_plan") return Response.json(true);
     if (pathname === "/v1/customers/cus_1") return Response.json({ id: "cus_1" });
-    if (pathname === "/v1/prices") return Response.json({ data: ["creator_monthly", "pro_monthly", "pro_yearly", "agency_monthly", "accounts_monthly"].map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}` })) });
+    if (pathname === "/v1/billing_portal/configurations") return Response.json({ data: [{ id: "bpc_1", metadata: { app: "planvideo" } }] });
+    if (pathname === "/v1/prices") return Response.json({ data: PRICES.map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}` })) });
     return Response.json({ id: "x", url: "https://stripe.test/x" });
   });
-  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: verb, headers: { authorization: `Bearer x.${Buffer.from("{}").toString("base64url")}.y` } });
+  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: verb, headers: { authorization: `Bearer ${id}.${Buffer.from("{}").toString("base64url")}.y` } });
   let status = 0;
   let answered = "";
   const res = { writableEnded: false, writeHead: (code) => (status = code), end: (text) => (answered = text) };
@@ -253,19 +274,19 @@ test("the offer emailed after a trial ended unpaid comes off a monthly checkout,
   };
   const sessions = (sent) => sent.filter((call) => call.method === "POST" && call.path === "/v1/checkout/sessions").map((call) => call.body);
 
-  const { sent } = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, offered(false));
+  const { sent } = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly" }, offered(false));
   assert.deepEqual(sent.find((call) => call.path === "/rest/v1/rpc/billing_comeback_offer").body, { key: "billing", person: "user-1" });
   const [discounted] = sessions(sent);
-  assert.equal(discounted.get("discounts[0][coupon]"), "planvideo_comeback");
+  assert.equal(discounted.get("discounts[0][coupon]"), "planvideo_comeback_streams");
   // Stripe refuses a session with both.
   assert.equal(discounted.get("allow_promotion_codes"), null);
   assert.equal(discounted.get("subscription_data[trial_period_days]"), null);
 
   t.mock.restoreAll();
   t.mock.method(console, "error", () => undefined);
-  const refused = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, offered(true));
+  const refused = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly" }, offered(true));
   assert.equal(refused.status, 200);
-  assert.deepEqual(sessions(refused.sent).map((body) => [body.get("discounts[0][coupon]"), body.get("allow_promotion_codes")]), [["planvideo_comeback", null], [null, "true"]]);
+  assert.deepEqual(sessions(refused.sent).map((body) => [body.get("discounts[0][coupon]"), body.get("allow_promotion_codes")]), [["planvideo_comeback_streams", null], [null, "true"]]);
 
   t.mock.restoreAll();
   const account = await asPerson(t, "/api/billing/account", {}, offered(false), "GET");
@@ -273,7 +294,7 @@ test("the offer emailed after a trial ended unpaid comes off a monthly checkout,
 
   // Off the first invoice only, so a yearly plan would get the whole year for 30% less.
   t.mock.restoreAll();
-  const yearly = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "yearly" }, offered(false));
+  const yearly = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "yearly" }, offered(false));
   assert.deepEqual(sessions(yearly.sent).map((body) => [body.get("discounts[0][coupon]"), body.get("allow_promotion_codes")]), [[null, "true"]]);
 });
 
@@ -312,7 +333,7 @@ test("a switch during the trial happens now, charges nothing, keeps the trial an
   assert.deepEqual(posts.map((call) => call.path), ["/v1/subscriptions/sub_t"]);
   const body = posts[0].body;
   assert.equal(body.get("items[0][id]"), "si_plan");
-  assert.equal(body.get("items[0][price]"), "price_creator_monthly");
+  assert.equal(body.get("items[0][price]"), "price_creator_20_monthly");
   assert.equal(body.get("proration_behavior"), "none");
   assert.equal(body.get("cancel_at"), "");
   assert.equal(body.get("trial_end"), null);
@@ -386,7 +407,7 @@ test("a trial whose first charge failed drops to Free while Stripe retries; a fa
 
 test("picking a plan while the first charge after a trial is unpaid opens that charge to pay, and changes nothing", async (t) => {
   const overdue = { id: "sub_t", status: "past_due", trial_end: 1_900_000_000, metadata: { trial: "true" }, items: { data: [{ id: "si_plan", current_period_start: 1_900_000_000, price: { lookup_key: "planvideo_creator_monthly" } }] } };
-  const { status, answer, sent } = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, (method, pathname) =>
+  const { status, answer, sent } = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly" }, (method, pathname) =>
     method === "GET" && pathname === "/v1/subscriptions/sub_t"
       ? Response.json({ ...overdue, latest_invoice: { status: "open", hosted_invoice_url: "https://invoice.stripe.test/i/first" } })
       : listed([overdue])(method, pathname),
@@ -429,7 +450,7 @@ test("sync notes when the customer started a trial and first paid, and nothing f
 
 test("a checkout Stripe refuses is noted for the admin page; a wrong pick isn't", async (t) => {
   t.mock.method(console, "error", () => undefined);
-  const refused = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, (method, pathname) =>
+  const refused = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly" }, (method, pathname) =>
     method === "POST" && pathname === "/v1/checkout/sessions"
       ? Response.json({ error: { message: "The `payment_method_types` parameter is no longer supported." } }, { status: 400 })
       : listed([])(method, pathname),
@@ -438,7 +459,7 @@ test("a checkout Stripe refuses is noted for the admin page; a wrong pick isn't"
   assert.deepEqual(refused.sent.find((call) => call.path === "/rest/v1/rpc/billing_checkout_failed").body, {
     key: "billing",
     person: "user-1",
-    plan: "pro",
+    plan: "creator",
     message: "The `payment_method_types` parameter is no longer supported.",
   });
 
@@ -450,12 +471,12 @@ test("a checkout Stripe refuses is noted for the admin page; a wrong pick isn't"
 });
 
 test("an opened checkout is noted for the note to people who leave it, and a database that can't note it doesn't stop the sale", async (t) => {
-  const opened = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, listed([]));
+  const opened = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly" }, listed([]));
   assert.deepEqual(opened.sent.find((call) => call.path === "/rest/v1/rpc/billing_checkout_opened").body, { key: "billing", person: "user-1" });
 
   t.mock.restoreAll();
   t.mock.method(console, "error", () => undefined);
-  const down = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, (method, pathname) =>
+  const down = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly" }, (method, pathname) =>
     pathname === "/rest/v1/rpc/billing_checkout_opened" ? new Response("no such function", { status: 404 }) : listed([])(method, pathname),
   );
   assert.equal(down.status, 200);
@@ -466,7 +487,7 @@ test("an opened checkout is noted for the note to people who leave it, and a dat
 const withDollars = (method, pathname) =>
   pathname === "/v1/prices"
     ? Response.json({
-        data: ["creator_monthly", "pro_monthly", "pro_yearly", "agency_monthly", "accounts_monthly"].map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}`, currency: "eur", currency_options: { eur: {}, usd: {} } })),
+        data: PRICES.map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}`, currency: "eur", currency_options: { eur: {}, usd: {} } })),
       })
     : undefined;
 
@@ -664,4 +685,78 @@ test("an Agency customer on a retired price stays on Agency at that price, and c
   assert.equal(added.get("price"), "price_accounts_monthly");
   assert.equal(added.get("quantity"), "3");
   assert.equal(sent.some((call) => call.method === "POST" && call.path.startsWith("/v1/subscriptions/")), false);
+});
+
+/** Checkout asked by someone on `own`; returns the answer and what was sent to Stripe. */
+const switchFrom = (t, own, body) => asPerson(t, "/api/billing/checkout", body, (method, pathname) => {
+  if (method === "POST" && pathname === "/v1/subscription_schedules") return Response.json({ id: "sched_1", phases: [{ items: [{ price: "price_now", quantity: 1 }], start_date: 1_800_000_000, end_date: 1_802_000_000 }] });
+  if (method === "POST" && pathname === "/v1/subscription_schedules/sched_1") return Response.json({ phases: [{}, { start_date: 1_802_000_000 }] });
+  return listed([{ id: "sub_1", status: "active", items: { data: [{ id: "si_plan", price: { lookup_key: own } }] } }])(method, pathname);
+}, "POST", "user-2");
+
+test("a checkout sells Creator with the streams asked for, and 20 when it doesn't say", async (t) => {
+  const bought = async (body) => {
+    t.mock.restoreAll();
+    const { sent } = await asPerson(t, "/api/billing/checkout", { billing: "monthly", plan: "creator", ...body }, listed([]), "POST", "user-2");
+    return sent.find((call) => call.method === "POST" && call.path === "/v1/checkout/sessions").body.get("line_items[0][price]");
+  };
+  assert.equal(await bought({ streams: 50 }), "price_creator_50_monthly");
+  assert.equal(await bought({}), "price_creator_20_monthly");
+  await assert.rejects(bought({ streams: 25 }), { status: 400 });
+});
+
+test("Pro and Agency can't be bought any more, but whoever has one can change how it's billed", async (t) => {
+  await assert.rejects(asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, listed([]), "POST", "user-2"), { status: 409 });
+  t.mock.restoreAll();
+  await assert.rejects(switchFrom(t, "planvideo_creator_20_monthly", { plan: "agency", billing: "monthly" }), { status: 409 });
+  t.mock.restoreAll();
+  const { sent } = await switchFrom(t, "planvideo_pro_monthly", { plan: "pro", billing: "yearly" });
+  assert.equal(sent.find((call) => call.path === "/v1/billing_portal/sessions").body.get("flow_data[subscription_update_confirm][items][0][price]"), "price_pro_yearly");
+  t.mock.restoreAll();
+  const down = await switchFrom(t, "planvideo_pro_monthly", { plan: "creator", billing: "monthly", streams: 50 });
+  assert.deepEqual(down.answer, { scheduled: { plan: "creator", billing: "monthly", streams: 50, at: 1_802_000_000_000 } });
+});
+
+test("fewer streams wait for the renewal and more are charged now", async (t) => {
+  const fewer = await switchFrom(t, "planvideo_creator_50_monthly", { plan: "creator", billing: "monthly", streams: 20 });
+  assert.deepEqual(fewer.answer, { scheduled: { plan: "creator", billing: "monthly", streams: 20, at: 1_802_000_000_000 } });
+  assert.equal(fewer.sent.find((call) => call.path === "/v1/subscription_schedules/sched_1").body.get("phases[1][items][0][price]"), "price_creator_20_monthly");
+
+  t.mock.restoreAll();
+  const more = await switchFrom(t, "planvideo_creator_20_monthly", { plan: "creator", billing: "monthly", streams: 50 });
+  assert.deepEqual(more.answer, { url: "https://stripe.test/x" });
+  assert.equal(more.sent.some((call) => call.path.startsWith("/v1/subscription_schedules")), false);
+
+  t.mock.restoreAll();
+  await assert.rejects(switchFrom(t, "planvideo_creator_50_monthly", { plan: "creator", billing: "monthly", streams: 50 }), { status: 409 });
+});
+
+test("Creator from before its streams were picked goes yearly at its own price", async (t) => {
+  const { sent } = await switchFrom(t, "planvideo_creator_monthly", { plan: "creator", billing: "yearly" });
+  assert.equal(sent.find((call) => call.path === "/v1/billing_portal/sessions").body.get("flow_data[subscription_update_confirm][items][0][price]"), "price_creator_yearly");
+  t.mock.restoreAll();
+  await assert.rejects(switchFrom(t, "planvideo_creator_monthly", { plan: "creator", billing: "monthly" }), { status: 409 });
+});
+
+test("sync writes the streams both studios share, and none for a plan from before they did", async (t) => {
+  const written = async (...keys) => {
+    t.mock.restoreAll();
+    const { sent } = await asPerson(t, "/api/billing/sync", {}, listed(keys.map((key) => sub("active", key))), "POST", "user-2");
+    return sent.find((call) => call.path === "/rest/v1/rpc/billing_set_streams").body;
+  };
+  assert.deepEqual(await written("planvideo_creator_50_monthly"), { key: "billing", customer: "cus_1", streams: 50 });
+  assert.equal((await written("planvideo_creator_monthly")).streams, null);
+  assert.equal((await written("planvideo_pro_monthly")).streams, null);
+  assert.equal((await written()).streams, null);
+});
+
+test("Creator buys more social accounts past its 15", async (t) => {
+  const own = { id: "sub_c", status: "active", items: { data: [{ id: "si_plan", price: { lookup_key: "planvideo_creator_20_monthly" } }] } };
+  const { status, answer, sent } = await asPerson(t, "/api/billing/accounts", { accounts: 18 }, (method, pathname) => {
+    if (method === "GET" && pathname === "/v1/subscriptions/sub_c") return Response.json({ ...own, latest_invoice: { status: "paid" } });
+    return listed([own])(method, pathname);
+  }, "POST", "user-2");
+  assert.equal(status, 200);
+  assert.deepEqual(answer, { extraAccounts: 3 });
+  assert.equal(sent.find((call) => call.method === "POST" && call.path === "/v1/subscription_items").body.get("quantity"), "3");
 });
