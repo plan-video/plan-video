@@ -5,9 +5,7 @@
 import { createSignal } from "solid-js";
 
 import { billingAccount, startCheckout, type CheckoutFrom } from "@/lib/billing";
-import { PLANS, TRIAL_DAYS, formatPrice } from "@/lib/plans";
-
-export const CREATOR = PLANS.find((plan) => plan.id === "creator")!;
+import { CREATOR, TRIAL_DAYS, formatPrice } from "@/lib/plans";
 
 /** Creator's trial, or Creator paid today, one click from Checkout. `hold` keeps what they were doing for when they're back, and says where that is. */
 export function createCreatorOffer(from: () => CheckoutFrom, onChose: (choice: string) => void, hold?: (trial: boolean) => "clips" | undefined) {

@@ -15,7 +15,7 @@ import { track } from "@/lib/analytics";
 import { clipsOut, clipsOutTitle, closeClipsOut, wantedScan, type ClipsOut } from "@/lib/clips-allowance";
 import { holdScan } from "@/lib/held-scan";
 import { intlLocale, t } from "@/lib/i18n";
-import { PLANS } from "@/lib/plans";
+import { STREAM_STEPS, creatorWith } from "@/lib/plans";
 
 const TITLE = "pr-9 text-[17px] leading-6 font-semibold tracking-[-0.01em] text-pretty text-foreground";
 
@@ -61,11 +61,11 @@ export function ClipsOutDialog() {
     const now = clipsOut();
     return now?.code === "clips_month_spent" || now?.code === "vods_month_spent" ? now : null;
   };
-  const streamsOf = (plan: (typeof PLANS)[number]) => (vods() ? plan.vodStreams : plan.clipScans);
-  /** The next plan up with more streams, if there is one. */
+  /** Creator with more streams, if it goes that far. */
   const bigger = () => {
     const now = monthSpent();
-    return now ? PLANS.find((plan) => plan.price.monthly > 0 && streamsOf(plan) > now.allowance) : undefined;
+    const more = now && STREAM_STEPS.find((streams) => streams > now.allowance);
+    return more ? creatorWith(more) : undefined;
   };
   const description = () => {
     const month = monthSpent();
@@ -76,7 +76,7 @@ export function ClipsOutDialog() {
       : t("Your plan finds clips in {count} streams a month. They come back on {date}.", { count: month.allowance, date });
     const next = bigger();
     if (!next) return back;
-    const more = { plan: t(next.name), count: streamsOf(next) };
+    const more = { plan: t(next.name), count: next.clipScans };
     return `${back} ${vods() ? t("{plan} sends {count} streams a month to YouTube.", more) : t("{plan} finds clips in {count} streams a month.", more)}`;
   };
   const resetsOn = (at: string) => new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(at));

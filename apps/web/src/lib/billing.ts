@@ -24,6 +24,8 @@ export type BillingSummary = {
   status: "active" | "trialing" | "past_due";
   /** Accounts bought past the ones Agency includes; 0 on the other plans. */
   extraAccounts: number;
+  /** The streams a month Creator was bought with; left out for a plan from before they were picked. */
+  streams?: number;
   /** A cheaper plan (or monthly instead of yearly) waiting for the renewal. */
   scheduled: ScheduledChange | null;
   /** When the free trial ends and the first charge is made; null outside a trial, and for a gifted plan. */
@@ -38,10 +40,10 @@ export type BillingSummary = {
 export type ComebackOffer = { percent: number; until: number };
 
 /** `at` is in ms. */
-export type ScheduledChange = { plan: PaidPlan; billing: Billing; at: number };
+export type ScheduledChange = { plan: PaidPlan; billing: Billing; streams?: number; at: number };
 
-/** `accounts` is for Agency with more than it includes. */
-export type ChosenPlan = { plan: PaidPlan; billing: Billing; accounts?: number };
+/** `accounts` is for Agency with more than it includes, `streams` for Creator. */
+export type ChosenPlan = { plan: PaidPlan; billing: Billing; accounts?: number; streams?: number };
 
 /** Where the checkout was started, for analytics. */
 export type CheckoutFrom = "plans" | "site" | "clips_limit" | "watermark" | "clips_offer" | "vods_limit" | "timeline_export" | "own_styles";
@@ -127,11 +129,11 @@ function leaveToPay(pay: string | undefined): boolean {
  * Upgrades leave for Stripe and resolve null; a downgrade is set for the renewal; Agency with extra accounts
  * going yearly is charged at once and resolves `updated`. Errors are toasted and resolve null.
  */
-export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?: number, from?: CheckoutFrom, back?: "clips", now?: boolean): Promise<CheckoutResult | null> {
+export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?: number, from?: CheckoutFrom, back?: "clips", now?: boolean, streams?: number): Promise<CheckoutResult | null> {
   // Before the request: once it answers, the page leaves for Stripe and could drop the event.
-  track("checkout_started", { plan, billing, from, ...(now ? { now } : {}) });
+  track("checkout_started", { plan, billing, from, ...(now ? { now } : {}), ...(streams ? { streams } : {}) });
   try {
-    const answer = await call<{ url?: string; pay?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts, currency: currency(), back, now: now || undefined });
+    const answer = await call<{ url?: string; pay?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts, streams, currency: currency(), back, now: now || undefined });
     if (leaveToPay(answer.url ?? answer.pay)) return null;
     return { scheduled: answer.scheduled, updated: answer.updated };
   } catch (error) {
@@ -181,12 +183,13 @@ export function takeCheckout(): Promise<ChosenPlan | null> {
 
 function takeChosen(): ChosenPlan | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(CHOSEN_KEY) ?? "null") as { plan?: unknown; billing?: unknown; accounts?: unknown; at?: unknown } | null;
+    const saved = JSON.parse(localStorage.getItem(CHOSEN_KEY) ?? "null") as { plan?: unknown; billing?: unknown; accounts?: unknown; streams?: unknown; at?: unknown } | null;
     localStorage.removeItem(CHOSEN_KEY);
     if (typeof saved?.plan !== "string" || !(saved.plan in LEVEL_OF_PLAN)) return null;
     if (saved.billing !== "monthly" && saved.billing !== "yearly") return null;
     if (typeof saved.at !== "number" || Date.now() - saved.at > CHOSEN_MS) return null;
-    return { plan: saved.plan as PaidPlan, billing: saved.billing, accounts: typeof saved.accounts === "number" ? saved.accounts : undefined };
+    const count = (value: unknown) => (typeof value === "number" ? value : undefined);
+    return { plan: saved.plan as PaidPlan, billing: saved.billing, accounts: count(saved.accounts), streams: count(saved.streams) };
   } catch {
     return null;
   }

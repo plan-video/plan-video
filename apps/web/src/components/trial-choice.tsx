@@ -6,9 +6,8 @@ import { For, type JSX } from "solid-js";
 
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
-import { PLANS, START_BONUS_SCANS, TRIAL_CLIP_SCANS, TRIAL_DAYS, currency, formatPrice, trialChargeDate } from "@/lib/plans";
+import { CREATOR, START_BONUS_SCANS, TRIAL_CLIP_SCANS, TRIAL_DAYS, currency, formatPrice, trialChargeDate } from "@/lib/plans";
 
-const CREATOR = PLANS.find((plan) => plan.id === "creator")!;
 
 /** Creator's free trial, or Creator paid today for START_BONUS_SCANS more streams a month (services/billing's `now`). */
 export type TrialPick = "trial" | "now";

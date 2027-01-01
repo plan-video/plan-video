@@ -16,7 +16,7 @@ import { voiceAllowance, voiceCharactersUsed, voiceSeconds } from "@/lib/voiceov
 import { cloudEnabled, cloudUsage } from "@/lib/cloud-storage";
 import { intlLocale, t } from "@/lib/i18n";
 import { MONTH_MS, sentPosts } from "@/lib/monthly-posts";
-import { PLANS, TRIAL_CAPTION_HOURS, accountsLimit, planOfLevel } from "@/lib/plans";
+import { CREATOR, TRIAL_CAPTION_HOURS, accountsLimit, planOfLevel } from "@/lib/plans";
 import { publisherUsage, type PublisherUsage } from "@/lib/publishing";
 import { connectedAccountCount, loadSocialConnections } from "@/lib/social-connections";
 import { formatBytes } from "@/lib/social-media";
@@ -217,7 +217,7 @@ export function DashboardUsageView() {
           )}
         </Show>
         <Show when={free()}>
-          <UpgradeRow text={t("Creator adds unlimited posts, posting to X, and {count} streams a month in Clip Studio and VOD Studio.", { count: PLANS[1]!.clipScans })} />
+          <UpgradeRow text={t("Creator adds unlimited posts, posting to X, and {count} streams a month in Clip Studio and VOD Studio.", { count: CREATOR.clipScans })} />
         </Show>
       </DashboardSurfaceSection>
 

@@ -1237,6 +1237,32 @@ var PLANS = [
     }
   }
 ];
+var FREE = PLANS[0];
+var STREAM_PRICES = [
+  { streams: 20, price: { monthly: 15, yearly: 12 }, rupees: { monthly: 1599, yearly: 1299 } },
+  { streams: 30, price: { monthly: 20, yearly: 16 }, rupees: { monthly: 2099, yearly: 1699 } },
+  { streams: 50, price: { monthly: 29, yearly: 23 }, rupees: { monthly: 3099, yearly: 2499 } },
+  { streams: 100, price: { monthly: 49, yearly: 39 }, rupees: { monthly: 5199, yearly: 4199 } },
+  { streams: 200, price: { monthly: 89, yearly: 71 }, rupees: { monthly: 9499, yearly: 7599 } }
+];
+var STREAM_STEPS = STREAM_PRICES.map((step) => step.streams);
+function creatorWith(streams) {
+  const step = STREAM_PRICES.find((item) => item.streams >= streams) ?? STREAM_PRICES.at(-1);
+  return {
+    id: "creator",
+    name: msg("Creator"),
+    text: msg("For creators who post every day."),
+    get price() {
+      return local(step.price, step.rupees);
+    },
+    accounts: 15,
+    captionHours: 10,
+    clipScans: step.streams,
+    vodStreams: step.streams,
+    features: []
+  };
+}
+var CREATOR = creatorWith(STREAM_STEPS[0]);
 
 // apps/web/src/lib/social.ts
 var POST_KINDS = [

@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 
 import { expect, test } from "vitest";
-import { PLANS, TRIAL_VOD_STREAMS, currencyFor, planPrice, setCurrency, trialFits } from "./plans";
+import { PLANS, STREAM_STEPS, TRIAL_VOD_STREAMS, creatorWith, currencyFor, planPrice, setCurrency, trialFits } from "./plans";
 
 test.each([
   ["Europe/Amsterdam", "eur"],
@@ -33,6 +33,17 @@ test("a rupee charge above UPI's ₹15,000 starts without a trial", () => {
   setCurrency("usd");
   expect(planPrice(creator!, "monthly")).toBe(19);
   expect(trialFits(agency!, "yearly")).toBe(true);
+});
+
+test.each(["usd", "inr"] as const)("more streams cost more a month but less each, in %s", (currency) => {
+  setCurrency(currency);
+  for (const billing of ["monthly", "yearly"] as const) {
+    const prices = STREAM_STEPS.map((streams) => planPrice(creatorWith(streams), billing));
+    const each = STREAM_STEPS.map((streams, step) => prices[step]! / streams);
+    expect(prices).toEqual([...new Set(prices)].sort((a, b) => a - b));
+    expect(each).toEqual([...new Set(each)].sort((a, b) => b - a));
+  }
+  setCurrency("usd");
 });
 
 test("plan prices are the ones setup-stripe.mjs makes in Stripe", () => {

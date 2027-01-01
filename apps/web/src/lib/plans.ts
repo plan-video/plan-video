@@ -192,6 +192,39 @@ export const PLANS: Plan[] = [
   },
 ];
 
+export const FREE = PLANS[0]!;
+
+/** What Creator is sold with: the streams a month, and the price that goes with them. The first is the plan as it starts. */
+const STREAM_PRICES: { streams: number; price: Record<Billing, number>; rupees: Record<Billing, number> }[] = [
+  { streams: 20, price: { monthly: 15, yearly: 12 }, rupees: { monthly: 1599, yearly: 1299 } },
+  { streams: 30, price: { monthly: 20, yearly: 16 }, rupees: { monthly: 2099, yearly: 1699 } },
+  { streams: 50, price: { monthly: 29, yearly: 23 }, rupees: { monthly: 3099, yearly: 2499 } },
+  { streams: 100, price: { monthly: 49, yearly: 39 }, rupees: { monthly: 5199, yearly: 4199 } },
+  { streams: 200, price: { monthly: 89, yearly: 71 }, rupees: { monthly: 9499, yearly: 7599 } },
+];
+
+export const STREAM_STEPS = STREAM_PRICES.map((step) => step.streams);
+
+/** Creator as it's sold, with this many streams a month. PLANS has Creator, Pro and Agency as people bought them before. */
+export function creatorWith(streams: number): Plan {
+  const step = STREAM_PRICES.find((item) => item.streams >= streams) ?? STREAM_PRICES.at(-1)!;
+  return {
+    id: "creator",
+    name: msg("Creator"),
+    text: msg("For creators who post every day."),
+    get price() {
+      return local(step.price, step.rupees);
+    },
+    accounts: 15,
+    captionHours: 10,
+    clipScans: step.streams,
+    vodStreams: step.streams,
+    features: [],
+  };
+}
+
+export const CREATOR = creatorWith(STREAM_STEPS[0]!);
+
 /** The plan for a user_data.access_level: 1 Free, 2 Creator, 3 Pro, 4 Agency. */
 export function planOfLevel(level: number): Plan {
   return PLANS[Math.min(PLANS.length, Math.max(1, Math.trunc(level) || 1)) - 1];
