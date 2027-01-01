@@ -23,7 +23,7 @@ import { fetchStreamers, twitchLogin } from "@/lib/twitch-clips";
 import { addChannel, showVodsOut, twitchChannelInfo, type VodChannel } from "@/lib/vod-studio";
 import { activeWorkspaceId } from "@/lib/workspaces";
 
-import { AutoPublishBox } from "./vod-auto-publish";
+import { AutoPublishBox, AutoPublishWindow } from "./vod-auto-publish";
 import { ChannelPicture } from "./vod-bits";
 import { said } from "./vod-desk";
 import { DEFAULT_SETTINGS, channelName, useVods } from "./vod-shared";
@@ -400,6 +400,7 @@ function Streamer(props: StreamersProps & { channel: VodChannel; hidden: boolean
   const vods = useVods();
   const [, setParams] = useSearchParams();
   const [open, setOpen] = createSignal(false);
+  const [publishing, setPublishing] = createSignal(false);
   let chip!: HTMLDivElement;
   onMount(() => {
     if (props.fresh !== props.channel.id) return;
@@ -415,80 +416,83 @@ function Streamer(props: StreamersProps & { channel: VodChannel; hidden: boolean
     act();
   };
   return (
-    <Popover open={open()} onOpenChange={setOpen} placement="bottom" gutter={6} anchorRef={() => chip}>
-      <div
-        ref={chip}
-        data-chip={props.channel.id}
-        class={cx(CHIP, props.hidden && "hidden", only() ? PICKED : "hover:bg-(--plane-layer-transparent-hover)", open() && !only() && "bg-(--plane-layer-transparent-hover)")}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          setOpen(true);
-        }}
-      >
-        <button
-          type="button"
-          aria-pressed={several() ? only() : undefined}
-          class={cx("flex h-full items-center gap-2 pl-1 outline-none focus-ring", arrow() ? "rounded-l-lg pr-1" : "rounded-lg pr-2.5")}
-          onClick={() => (several() ? vods.go({ tab: "streams", channel: only() ? null : props.channel.id }) : setOpen(true))}
-        >
-          <span class="relative shrink-0">
-            <ChannelPicture channel={props.channel} class="size-6" />
-            <Show when={props.live(props.channel)}>
-              <span class="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-(--plane-surface-1) bg-destructive" />
-            </Show>
-          </span>
-          <span class="max-w-40 truncate font-medium">{channelName(props.channel)}</span>
-          <Show when={props.channel.automatic}>
-            <span class="-ml-0.5 text-muted-foreground">{t("Auto-scan")}</span>
-          </Show>
-        </button>
-        <PopoverTrigger aria-label={t("Settings")} class={cx("mr-0.5 flex size-7 items-center justify-center rounded-md text-(--plane-text-placeholder) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring data-[expanded]:text-foreground", !arrow() && "sr-only focus-visible:not-sr-only")}>
-          <PlaneIcon name="chevron-down" class="size-3.5 shrink-0" />
-        </PopoverTrigger>
-      </div>
-      <PopoverPortal>
-        <PopoverContent
-          class="w-75 rounded-xl p-2 shadow-(--plane-shadow-overlay-200)"
-          tabIndex={-1}
-          onOpenAutoFocus={(event) => {
-            // Its first control is the switch, which would open with a focus ring on it.
+    <>
+      <AutoPublishWindow channel={props.channel} open={publishing()} onClose={() => setPublishing(false)} />
+      <Popover open={open()} onOpenChange={setOpen} placement="bottom" gutter={6} anchorRef={() => chip}>
+        <div
+          ref={chip}
+          data-chip={props.channel.id}
+          class={cx(CHIP, props.hidden && "hidden", only() ? PICKED : "hover:bg-(--plane-layer-transparent-hover)", open() && !only() && "bg-(--plane-layer-transparent-hover)")}
+          onContextMenu={(event) => {
             event.preventDefault();
-            (event.currentTarget as HTMLElement).focus();
+            setOpen(true);
           }}
         >
-          <div class="flex items-center gap-3 px-2 pt-1.5 pb-3">
-            <ChannelPicture channel={props.channel} class="size-11 shrink-0" />
-            <div class="min-w-0">
-              <p class="truncate text-[15px] leading-5 font-medium text-foreground">{channelName(props.channel)}</p>
-              <p class="truncate text-xs leading-4 text-muted-foreground">
-                <Show when={props.live(props.channel)}>
-                  <span class="text-destructive">{t("Live now")}</span>
-                  {" · "}
-                </Show>
-                {t("{count, plural, one {# stream} other {# streams}}", { count: props.count(props.channel) })}
-              </p>
+          <button
+            type="button"
+            aria-pressed={several() ? only() : undefined}
+            class={cx("flex h-full items-center gap-2 pl-1 outline-none focus-ring", arrow() ? "rounded-l-lg pr-1" : "rounded-lg pr-2.5")}
+            onClick={() => (several() ? vods.go({ tab: "streams", channel: only() ? null : props.channel.id }) : setOpen(true))}
+          >
+            <span class="relative shrink-0">
+              <ChannelPicture channel={props.channel} class="size-6" />
+              <Show when={props.live(props.channel)}>
+                <span class="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-(--plane-surface-1) bg-destructive" />
+              </Show>
+            </span>
+            <span class="max-w-40 truncate font-medium">{channelName(props.channel)}</span>
+            <Show when={props.channel.automatic}>
+              <span class="-ml-0.5 text-muted-foreground">{t("Auto-scan")}</span>
+            </Show>
+          </button>
+          <PopoverTrigger aria-label={t("Settings")} class={cx("mr-0.5 flex size-7 items-center justify-center rounded-md text-(--plane-text-placeholder) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring data-[expanded]:text-foreground", !arrow() && "sr-only focus-visible:not-sr-only")}>
+            <PlaneIcon name="chevron-down" class="size-3.5 shrink-0" />
+          </PopoverTrigger>
+        </div>
+        <PopoverPortal>
+          <PopoverContent
+            class="w-75 rounded-xl p-2 shadow-(--plane-shadow-overlay-200)"
+            tabIndex={-1}
+            onOpenAutoFocus={(event) => {
+              // Its first control is the switch, which would open with a focus ring on it.
+              event.preventDefault();
+              (event.currentTarget as HTMLElement).focus();
+            }}
+          >
+            <div class="flex items-center gap-3 px-2 pt-1.5 pb-3">
+              <ChannelPicture channel={props.channel} class="size-11 shrink-0" />
+              <div class="min-w-0">
+                <p class="truncate text-[15px] leading-5 font-medium text-foreground">{channelName(props.channel)}</p>
+                <p class="truncate text-xs leading-4 text-muted-foreground">
+                  <Show when={props.live(props.channel)}>
+                    <span class="text-destructive">{t("Live now")}</span>
+                    {" · "}
+                  </Show>
+                  {t("{count, plural, one {# stream} other {# streams}}", { count: props.count(props.channel) })}
+                </p>
+              </div>
             </div>
-          </div>
-          <div class="rounded-lg bg-(--plane-layer-transparent-hover) p-3">
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-[13px] font-medium text-foreground">{t("Auto-scan")}</span>
-              <AutoScanSwitch channel={props.channel} />
+            <div class="rounded-lg bg-(--plane-layer-transparent-hover) p-3">
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-[13px] font-medium text-foreground">{t("Auto-scan")}</span>
+                <AutoScanSwitch channel={props.channel} />
+              </div>
+              <p class="mt-1.5 text-xs leading-4 text-muted-foreground">{SCANS()}</p>
             </div>
-            <p class="mt-1.5 text-xs leading-4 text-muted-foreground">{SCANS()}</p>
-          </div>
-          <AutoPublishBox channel={props.channel} onConnect={then(() => setParams({ dashboard: "connections", channel: undefined, tab: undefined, stream: undefined, cut: undefined }))} />
-          <div class="mt-1.5 flex flex-col">
-            <Button variant="ghost" class={ROW} onClick={then(() => setParams({ dashboard: "vod-settings", channel: props.channel.id, tab: undefined, stream: undefined, cut: undefined }))}>
-              <PlaneIcon name="preferences" class="size-4 text-muted-foreground" />
-              {t("Settings")}
-            </Button>
-            <Button variant="ghost" class={cx(ROW, "text-destructive hover:bg-destructive/10 hover:text-destructive")} onClick={then(() => void vods.remove(props.channel))}>
-              <PlaneIcon name="trash" class="size-4 text-destructive" />
-              {t("Remove")}
-            </Button>
-          </div>
-        </PopoverContent>
-      </PopoverPortal>
-    </Popover>
+            <AutoPublishBox channel={props.channel} onOpen={then(() => setPublishing(true))} />
+            <div class="mt-1.5 flex flex-col">
+              <Button variant="ghost" class={ROW} onClick={then(() => setParams({ dashboard: "vod-settings", channel: props.channel.id, tab: undefined, stream: undefined, cut: undefined }))}>
+                <PlaneIcon name="preferences" class="size-4 text-muted-foreground" />
+                {t("Settings")}
+              </Button>
+              <Button variant="ghost" class={cx(ROW, "text-destructive hover:bg-destructive/10 hover:text-destructive")} onClick={then(() => void vods.remove(props.channel))}>
+                <PlaneIcon name="trash" class="size-4 text-destructive" />
+                {t("Remove")}
+              </Button>
+            </div>
+          </PopoverContent>
+        </PopoverPortal>
+      </Popover>
+    </>
   );
 }

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
 
-import { FINDING_SECONDS, LONGEST_PART, edgeWords, fillTemplate, fitsSettings, jsonbBytes, hearingLeft, momentsLeft, nextPart, nudgeEdge, partOfMoment, secondsOf, splitByLengths, splitStream, vodsOut, watchHearing } from "./vod-studio";
+import { FINDING_SECONDS, LONGEST_PART, edgeWords, fillTemplate, fitsSettings, jsonbBytes, hearingLeft, momentsLeft, nextPart, nudgeEdge, goesUp, partOfMoment, publishParts, secondsOf, splitByLengths, splitStream, vodsOut, watchHearing, withCategory, withOthers } from "./vod-studio";
 
 const hours = (count: number) => count * 3600;
 
@@ -230,5 +230,34 @@ describe("jsonbBytes", () => {
   it("refuses settings past the room the check leaves", () => {
     expect(fitsSettings({ title: "x".repeat(60_000) })).toBe(true);
     expect(fitsSettings({ title: "x".repeat(64_000) })).toBe(false);
+  });
+});
+
+describe("Auto-publish's rules", () => {
+  const VARIETY = [
+    { start: 0, end: 15_084, game: "League of Legends" },
+    { start: 15_084, end: 16_776, game: "Peel the Earth" },
+    { start: 16_776, end: 40_932, game: "League of Legends" },
+    { start: 40_932, end: 42_984, game: "Learn to Fly" },
+    { start: 42_984, end: 48_060, game: "Just Chatting" },
+  ];
+  const parts = (auto: Parameters<typeof goesUp>[0], split: "whole" | "category" | "manual" = "whole") => publishParts(48_060, VARIETY, { split, hours: 3, auto }).map(({ start, end, out }) => [start, end, !!out]);
+
+  it("makes the same videos as services/clips/vods.mjs", () => {
+    expect(parts({ others: false, except: ["League of Legends"] })).toEqual([[0, 15_084, false], [15_084, 16_776, true], [16_776, 40_932, false], [40_932, 42_984, true], [42_984, 48_060, true]]);
+    expect(parts({ except: ["Just Chatting"] })).toEqual([[0, 42_984, false], [42_984, 48_060, true]]);
+    expect(parts({ except: ["Chess"] })).toEqual([[0, 24_030, false], [24_030, 48_060, false]]);
+    expect(parts({ shortest: 900 }).every(([, , out]) => out)).toBe(true);
+    expect(parts({ except: ["Just Chatting"] }, "manual")).toEqual([[0, 24_030, false], [24_030, 48_060, false]]);
+  });
+
+  it("keeps each category as it was when the others are turned on or off", () => {
+    const known = ["League of Legends", "Just Chatting", "Chess"];
+    const without = withCategory(undefined, "Just Chatting", false);
+    expect(known.map((game) => goesUp(without, game))).toEqual([true, false, true]);
+    const only = withOthers(without, known, false);
+    expect([...known, "Something new"].map((game) => goesUp(only, game))).toEqual([true, false, true, false]);
+    expect(withOthers(only, known, true).except).toEqual(["Just Chatting"]);
+    expect(withCategory(without, "Just Chatting", true).except).toEqual([]);
   });
 });

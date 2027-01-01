@@ -5828,5 +5828,19 @@
   "Shared by Clip Studio and VOD Studio. A stream used in both counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Compartilhadas entre o Clip Studio e o VOD Studio. Uma live usada nos dois conta uma vez. Com as palavras de clipe ativadas, o plan.video ouve a live inteira, o que gasta o tempo de escuta mais rápido.",
   "You've used this month's streams": "Você usou as lives deste mês",
   "You've used this month's {count} streams. More come with a bigger plan, or next month.": "Você usou as {count} lives deste mês. Mais vêm com um plano maior, ou no mês que vem.",
-  "Couldn't load your streams. Try again in a moment.": "Não foi possível carregar suas lives. Tente de novo daqui a pouco."
+  "Couldn't load your streams. Try again in a moment.": "Não foi possível carregar suas lives. Tente de novo daqui a pouco.",
+  "{count, plural, one {# hour after it ends} other {# hours after it ends}}": "{count, plural, one {# hora depois de terminar} other {# horas depois de terminar}}",
+  "At a set time": "Em um horário fixo",
+  "Nothing goes up": "Nada é publicado",
+  "{count, plural, one {# video} other {# videos}}, {length} of {total}": "{count, plural, one {# vídeo} other {# vídeos}}, {length} de {total}",
+  "What goes up": "O que é publicado",
+  "Others": "Outras",
+  "Last stream": "Última live",
+  "Skip streams under": "Pular lives com menos de",
+  "Next: {name}'s next stream, at {time} once it ends.": "Próximo: a próxima live de {name}, às {time} depois de terminar.",
+  "{count, plural, one {Next: {name}'s next stream, # hour after it ends.} other {Next: {name}'s next stream, # hours after it ends.}}": "{count, plural, one {Próximo: a próxima live de {name}, # hora depois de terminar.} other {Próximo: a próxima live de {name}, # horas depois de terminar.}}",
+  "Scheduled: “{title}”, {when}": "Agendado: “{title}”, {when}",
+  "Some categories": "Algumas categorias",
+  "Pick a channel": "Escolha um canal",
+  "Connect another": "Conectar outro"
 }

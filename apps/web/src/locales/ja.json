@@ -5828,5 +5828,19 @@
   "Shared by Clip Studio and VOD Studio. A stream used in both counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Clip StudioとVOD Studioで共有します。両方で使った配信も1回と数えます。クリップワードをオンにすると、plan.videoは配信全体を聞き取るため、聞き取り時間を早く使います。",
   "You've used this month's streams": "今月の配信を使い切りました",
   "You've used this month's {count} streams. More come with a bigger plan, or next month.": "今月の {count} 本の配信を使い切りました。上位プランにするか、来月になると増えます。",
-  "Couldn't load your streams. Try again in a moment.": "配信を読み込めませんでした。しばらくしてからもう一度お試しください。"
+  "Couldn't load your streams. Try again in a moment.": "配信を読み込めませんでした。しばらくしてからもう一度お試しください。",
+  "{count, plural, one {# hour after it ends} other {# hours after it ends}}": "{count, plural, other {終了の#時間後}}",
+  "At a set time": "決まった時刻",
+  "Nothing goes up": "何も公開されません",
+  "{count, plural, one {# video} other {# videos}}, {length} of {total}": "{count, plural, other {動画#本}}、{total}中{length}",
+  "What goes up": "公開する内容",
+  "Others": "その他",
+  "Last stream": "前回の配信",
+  "Skip streams under": "これより短い配信はスキップ",
+  "Next: {name}'s next stream, at {time} once it ends.": "次回：{name}の次の配信を、終了後の{time}に公開します。",
+  "{count, plural, one {Next: {name}'s next stream, # hour after it ends.} other {Next: {name}'s next stream, # hours after it ends.}}": "{count, plural, other {次回：{name}の次の配信を、終了の#時間後に公開します。}}",
+  "Scheduled: “{title}”, {when}": "予約済み：「{title}」、{when}",
+  "Some categories": "一部のカテゴリー",
+  "Pick a channel": "チャンネルを選ぶ",
+  "Connect another": "別のチャンネルを接続"
 }

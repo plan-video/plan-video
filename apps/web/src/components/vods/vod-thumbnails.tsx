@@ -28,7 +28,8 @@ import { DONE } from "./thumb-workspace";
 import { FileInput, ThumbnailPreview } from "./thumbnail-editor";
 import { ChannelPicture } from "./vod-bits";
 import { channelName, latestOf, sampleOf, settingsOf, useVods } from "./vod-shared";
-import { rowsOf, type Listings } from "./vod-streams";
+import type { Listings } from "./vod-listings";
+import { rowsOf } from "./vod-streams";
 
 /** VOD Studio's Thumbnails tab: everyone's designs or one channel's, which a video picks from as it's published, or one design's editor. */
 export function VodThumbnails(props: { rows: StreamRow[]; listings: Listings; onClose(): void }): JSX.Element {

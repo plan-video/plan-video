@@ -5828,5 +5828,19 @@
   "Shared by Clip Studio and VOD Studio. A stream used in both counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Clip Studio와 VOD Studio에서 함께 씁니다. 두 곳에서 쓴 방송도 한 번만 셉니다. 클립 단어를 켜면 plan.video가 방송 전체를 들어서 듣기 시간이 더 빨리 줄어듭니다.",
   "You've used this month's streams": "이번 달 방송을 모두 사용했어요",
   "You've used this month's {count} streams. More come with a bigger plan, or next month.": "이번 달 방송 {count}개를 모두 사용했어요. 더 큰 요금제로 바꾸거나 다음 달에 더 쓸 수 있어요.",
-  "Couldn't load your streams. Try again in a moment.": "방송을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+  "Couldn't load your streams. Try again in a moment.": "방송을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+  "{count, plural, one {# hour after it ends} other {# hours after it ends}}": "{count, plural, other {종료 #시간 후}}",
+  "At a set time": "정해진 시간에",
+  "Nothing goes up": "올라가는 영상 없음",
+  "{count, plural, one {# video} other {# videos}}, {length} of {total}": "{count, plural, other {동영상 #개}}, {total} 중 {length}",
+  "What goes up": "올릴 내용",
+  "Others": "기타",
+  "Last stream": "지난 방송",
+  "Skip streams under": "이보다 짧은 방송 건너뛰기",
+  "Next: {name}'s next stream, at {time} once it ends.": "다음: {name}의 다음 방송, 종료 후 {time}에 올라갑니다.",
+  "{count, plural, one {Next: {name}'s next stream, # hour after it ends.} other {Next: {name}'s next stream, # hours after it ends.}}": "{count, plural, other {다음: {name}의 다음 방송, 종료 #시간 후에 올라갑니다.}}",
+  "Scheduled: “{title}”, {when}": "예약됨: “{title}”, {when}",
+  "Some categories": "일부 카테고리",
+  "Pick a channel": "채널 선택",
+  "Connect another": "다른 채널 연결"
 }

@@ -5828,5 +5828,19 @@
   "Shared by Clip Studio and VOD Studio. A stream used in both counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Wspólne dla Clip Studio i VOD Studio. Transmisja użyta w obu liczy się raz. Z włączonymi słowami klipu plan.video słucha całej transmisji, co szybciej zużywa czas słuchania.",
   "You've used this month's streams": "Streamy na ten miesiąc zostały wykorzystane",
   "You've used this month's {count} streams. More come with a bigger plan, or next month.": "Limit {count} transmisji w tym miesiącu został wykorzystany. Więcej dostaniesz w wyższym planie albo w przyszłym miesiącu.",
-  "Couldn't load your streams. Try again in a moment.": "Nie udało się wczytać streamów. Spróbuj ponownie za chwilę."
+  "Couldn't load your streams. Try again in a moment.": "Nie udało się wczytać streamów. Spróbuj ponownie za chwilę.",
+  "{count, plural, one {# hour after it ends} other {# hours after it ends}}": "{count, plural, one {# godzinę po zakończeniu} few {# godziny po zakończeniu} many {# godzin po zakończeniu} other {# godziny po zakończeniu}}",
+  "At a set time": "O stałej godzinie",
+  "Nothing goes up": "Nic nie zostanie opublikowane",
+  "{count, plural, one {# video} other {# videos}}, {length} of {total}": "{count, plural, one {# film} few {# filmy} many {# filmów} other {# filmu}}, {length} z {total}",
+  "What goes up": "Co trafia na kanał",
+  "Others": "Inne",
+  "Last stream": "Ostatni stream",
+  "Skip streams under": "Pomijaj streamy krótsze niż",
+  "Next: {name}'s next stream, at {time} once it ends.": "Następny: kolejny stream {name}, o {time} po zakończeniu.",
+  "{count, plural, one {Next: {name}'s next stream, # hour after it ends.} other {Next: {name}'s next stream, # hours after it ends.}}": "{count, plural, one {Następny: kolejny stream {name}, # godzinę po zakończeniu.} few {Następny: kolejny stream {name}, # godziny po zakończeniu.} many {Następny: kolejny stream {name}, # godzin po zakończeniu.} other {Następny: kolejny stream {name}, # godziny po zakończeniu.}}",
+  "Scheduled: “{title}”, {when}": "Zaplanowano: „{title}”, {when}",
+  "Some categories": "Niektóre kategorie",
+  "Pick a channel": "Wybierz kanał",
+  "Connect another": "Połącz kolejny"
 }

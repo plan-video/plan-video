@@ -26,6 +26,21 @@ export { clockOf, fillTemplate, LONGEST_PART, secondsOf, youtubeTitle, type Titl
 export type VodSplit = "whole" | "category" | "hours" | "manual";
 export type VodPrivacy = "public" | "unlisted" | "private";
 
+/** What Auto-publish sends, and when. Anything unset sends every stream as soon as it's cut. */
+export type AutoRules = {
+  /** Whether categories not in `except` go up. Unset is true. */
+  others?: boolean;
+  /** The categories, by Twitch's names, that go the other way from `others`. */
+  except?: string[];
+  /** Streams shorter than this many minutes stay put. */
+  shortest?: number;
+  /** Hours after the stream ends. */
+  after?: number;
+  /** Or the next time it's this, as "18:00" in `timeZone`. */
+  at?: string;
+  timeZone?: string;
+};
+
 /** A channel's own choices, kept in vod_channels.settings. */
 export type VodSettings = {
   /** The YouTube account's connection id. */
@@ -55,6 +70,7 @@ export type VodSettings = {
   chat?: Partial<ChatLook>;
   /** Auto-publish's thumbnail, drawn by services/clips: a design's id (see designsOf), or null for YouTube's own. Unset until picked. */
   autoThumbnail?: string | null;
+  auto?: AutoRules;
 };
 
 /** vod_channels.settings may take 65,536 bytes as Postgres prints it; a little is left for what other tabs add. */
@@ -734,8 +750,25 @@ export function splitByLengths(seconds: number, from: number, lengths: readonly 
   return parts;
 }
 
+type Stretch = Pick<Chapter, "start" | "end" | "game"> & Partial<Chapter>;
+
+/** A stream's chapters with its short stops folded into what's beside them. */
+function stretchesOf(length: number, chapters: readonly Stretch[]): Stretch[] {
+  const kept: Stretch[] = [];
+  for (const chapter of chapters) {
+    const start = Math.max(0, Math.min(length, chapter.start));
+    const end = Math.max(start, Math.min(length, chapter.end));
+    if (end <= start) continue;
+    const last = kept.at(-1);
+    if (last && (last.game === chapter.game || end - start < SHORTEST_CATEGORY)) last.end = end;
+    else if (last && last.end - last.start < SHORTEST_CATEGORY) Object.assign(last, { end, game: chapter.game });
+    else kept.push({ start, end, game: chapter.game });
+  }
+  return kept;
+}
+
 /** As services/clips/vods.mjs splits an auto-scanned stream. */
-export function splitStream(seconds: number, chapters: readonly Chapter[], split: VodSplit, hours: number): VodRange[] {
+export function splitStream(seconds: number, chapters: readonly Stretch[], split: VodSplit, hours: number): VodRange[] {
   const length = Math.round(seconds);
   if (length < 1) return [];
   if (split === "hours") {
@@ -749,18 +782,50 @@ export function splitStream(seconds: number, chapters: readonly Chapter[], split
     }
     return parts;
   }
-  if (split === "category" && chapters.length) {
-    const kept: { start: number; end: number; game: string }[] = [];
-    for (const chapter of chapters) {
-      const start = Math.max(0, Math.min(length, chapter.start));
-      const end = Math.max(start, Math.min(length, chapter.end));
-      if (end <= start) continue;
-      const last = kept.at(-1);
-      if (last && (last.game === chapter.game || end - start < SHORTEST_CATEGORY)) last.end = end;
-      else if (last && last.end - last.start < SHORTEST_CATEGORY) Object.assign(last, { end, game: chapter.game });
-      else kept.push({ start, end, game: chapter.game });
-    }
-    return kept.flatMap((chapter) => evenly(chapter.start, chapter.end, chapter.game));
-  }
+  if (split === "category" && chapters.length) return stretchesOf(length, chapters).flatMap((stretch) => evenly(stretch.start, stretch.end, stretch.game));
   return evenly(0, length, "");
+}
+
+/** Whether Auto-publish sends this category. */
+export const goesUp = (rules: AutoRules | undefined, game: string) => (rules?.except ?? []).includes(game) !== (rules?.others ?? true);
+
+/** The rules with one category sent or left out. */
+export function withCategory(rules: AutoRules | undefined, game: string, on: boolean): AutoRules {
+  const except = (rules?.except ?? []).filter((name) => name !== game);
+  return { ...rules, except: on === (rules?.others ?? true) ? except : [...except, game] };
+}
+
+/** The rules with every category but those of `known` sent or left out; `known` stay as they are. */
+export const withOthers = (rules: AutoRules | undefined, known: readonly string[], on: boolean): AutoRules => ({ ...rules, others: on, except: known.filter((game) => goesUp(rules, game) !== on) });
+
+/** The category most of these stretches are in. */
+function mainGame(stretches: readonly Stretch[]): string {
+  const long = new Map<string, number>();
+  for (const { start, end, game } of stretches) long.set(game, (long.get(game) ?? 0) + end - start);
+  return [...long].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+}
+
+/** The videos Auto-publish makes of a stream, and what it leaves `out`, as services/clips/vods.mjs does. */
+export function publishParts(seconds: number, chapters: readonly Stretch[], settings: { split: VodSplit; hours: number; auto?: AutoRules }): (VodRange & { out?: boolean })[] {
+  const { split, hours, auto } = settings;
+  const whole = splitStream(seconds, chapters, split, hours);
+  if (split === "manual") return whole;
+  if (seconds < (auto?.shortest ?? 0) * 60) return whole.map((part) => ({ ...part, out: true }));
+  const stretches = stretchesOf(Math.round(seconds), chapters);
+  if (stretches.every(({ game }) => goesUp(auto, game))) return whole;
+  const runs: { goes: boolean; stretches: Stretch[] }[] = [];
+  for (const stretch of stretches) {
+    const goes = goesUp(auto, stretch.game);
+    const last = runs.at(-1);
+    if (goes && last?.goes) last.stretches.push(stretch);
+    else runs.push({ goes, stretches: [stretch] });
+  }
+  return runs.flatMap((run) => {
+    const { start } = run.stretches[0];
+    const { end } = run.stretches.at(-1)!;
+    const game = mainGame(run.stretches);
+    if (!run.goes) return evenly(start, end, game).map((part) => ({ ...part, out: true }));
+    const inside = run.stretches.map((one) => ({ ...one, start: one.start - start, end: one.end - start }));
+    return splitStream(end - start, inside, split, hours).map((part) => ({ start: part.start + start, end: part.end + start, label: part.label || game }));
+  });
 }

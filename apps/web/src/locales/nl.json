@@ -5828,5 +5828,19 @@
   "Shared by Clip Studio and VOD Studio. A stream used in both counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Samen voor Clip Studio en VOD Studio. Een stream die je in beide gebruikt, telt één keer. Met clipwoorden aan luistert plan.video naar de hele stream, waardoor de luistertijd sneller op is.",
   "You've used this month's streams": "Je hebt de streams van deze maand gebruikt",
   "You've used this month's {count} streams. More come with a bigger plan, or next month.": "Je hebt de {count} streams van deze maand gebruikt. Met een groter abonnement krijg je er meer, of volgende maand.",
-  "Couldn't load your streams. Try again in a moment.": "Je streams konden niet worden geladen. Probeer het zo nog eens."
+  "Couldn't load your streams. Try again in a moment.": "Je streams konden niet worden geladen. Probeer het zo nog eens.",
+  "{count, plural, one {# hour after it ends} other {# hours after it ends}}": "{count, plural, one {# uur na afloop} other {# uur na afloop}}",
+  "At a set time": "Op een vast tijdstip",
+  "Nothing goes up": "Er gaat niets online",
+  "{count, plural, one {# video} other {# videos}}, {length} of {total}": "{count, plural, one {# video} other {# video's}}, {length} van {total}",
+  "What goes up": "Wat er online gaat",
+  "Others": "Overige",
+  "Last stream": "Laatste stream",
+  "Skip streams under": "Streams overslaan korter dan",
+  "Next: {name}'s next stream, at {time} once it ends.": "Volgende: de volgende stream van {name}, om {time} na afloop.",
+  "{count, plural, one {Next: {name}'s next stream, # hour after it ends.} other {Next: {name}'s next stream, # hours after it ends.}}": "{count, plural, one {Volgende: de volgende stream van {name}, # uur na afloop.} other {Volgende: de volgende stream van {name}, # uur na afloop.}}",
+  "Scheduled: “{title}”, {when}": "Ingepland: “{title}”, {when}",
+  "Some categories": "Sommige categorieën",
+  "Pick a channel": "Kies een kanaal",
+  "Connect another": "Nog een koppelen"
 }

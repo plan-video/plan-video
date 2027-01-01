@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { LONGEST_PART } from "./vod-rules";
 import type { TwitchBroadcast, VodPart, VodStream } from "./vod-studio";
-import { autoPublishNote, countParts, labelLines, placedEdge, splitsAt, streamRows, videoAt } from "./vod-workspace";
+import { autoPublishNote, categoriesOf, countParts, labelLines, placedEdge, splitsAt, streamRows, videoAt } from "./vod-workspace";
 
 const listed = (id: string, live = false) => ({ id, title: `Stream ${id}`, seconds: 3600, createdAt: null, live }) as TwitchBroadcast;
 const part = (vod: string, state: VodPart["state"] = "suggested") => ({ id: `${vod}-${state}`, vod, state, stream: { title: `Kept ${vod}` } }) as VodPart;
@@ -35,6 +35,15 @@ describe("streamRows", () => {
 it("counts a video that failed as one still to publish, and one Auto-publish sends as on its way", () => {
   const parts = [part("1"), part("1", "failed"), part("1", "waiting"), part("1", "cutting"), part("1", "done"), part("1", "dismissed"), part("2"), { ...part("1"), auto: true }];
   expect(countParts("1", parts)).toEqual({ ready: 2, going: 3, sent: 1, dismissed: 1 });
+});
+
+it("lists a streamer's categories most streamed first, and keeps a left-out one they've stopped streaming", () => {
+  const streams = [{ games: [{ name: "Chess", art: null }] }, {}, { games: [{ name: "Minecraft", art: "m" }, { name: "Chess", art: "c" }] }];
+  expect(categoriesOf(streams, ["Chess", "Fortnite"])).toEqual([
+    { name: "Chess", art: "c" },
+    { name: "Minecraft", art: "m" },
+    { name: "Fortnite", art: null },
+  ]);
 });
 
 describe("splitting", () => {

@@ -19,17 +19,26 @@ export function ChannelPicture(props: { channel: Pick<VodChannel, "twitch_pictur
   );
 }
 
-export function YouTubeSelect(props: { accounts: SocialConnection[]; value: string | undefined; onChange(id: string): void; class?: string; triggerClass?: string }) {
+/** What a stream's bar has where nothing goes up. */
+export const HATCH = "repeating-linear-gradient(135deg, var(--plane-layer-3) 0 4px, transparent 4px 8px)";
+
+const CONNECT: SocialConnection = { id: "connect", platform: "youtube", handle: "", connectedAt: "" };
+
+const nameOf = (account: SocialConnection) => (account === CONNECT ? t("Connect another") : accountLabel(account));
+
+/** `onConnect`: the list ends with a way to connect one more. */
+export function YouTubeSelect(props: { accounts: SocialConnection[]; value: string | undefined; onChange(id: string): void; onConnect?(): void; class?: string; triggerClass?: string }) {
   return (
     <Select<SocialConnection>
       class={cx("min-w-0 shrink-0", props.class)}
-      options={props.accounts}
-      value={props.accounts.find((account) => account.id === props.value)}
-      onChange={(account) => account && account.id !== props.value && props.onChange(account.id)}
+      options={props.onConnect ? [...props.accounts, CONNECT] : props.accounts}
+      value={props.accounts.find((account) => account.id === props.value) ?? null}
+      placeholder={t("Pick a channel")}
+      onChange={(account) => account && (account === CONNECT ? props.onConnect?.() : account.id !== props.value && props.onChange(account.id))}
       optionValue="id"
-      optionTextValue="handle"
+      optionTextValue={nameOf}
       gutter={4}
-      itemComponent={(item) => <SelectItem item={item.item}>{accountLabel(item.item.rawValue)}</SelectItem>}
+      itemComponent={(item) => <SelectItem item={item.item}>{nameOf(item.item.rawValue)}</SelectItem>}
     >
       <SelectTrigger aria-label={t("YouTube channel")} class={cx("border border-(--border-input) focus-ring", props.triggerClass)}>
         <SelectValue<SocialConnection>>{(state) => accountLabel(state.selectedOption())}</SelectValue>

@@ -40,7 +40,8 @@ import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 import { ChannelPicture } from "./vod-bits";
 import { FollowStart } from "./vod-follow";
 import { VodCtx, channelName, settingsOf, useVods, type VodContext, type VodTab } from "./vod-shared";
-import { StreamsMenu, VodStreams, createListings, rowsOf } from "./vod-streams";
+import { createListings } from "./vod-listings";
+import { StreamsMenu, VodStreams, rowsOf } from "./vod-streams";
 import { VodThumbnails } from "./vod-thumbnails";
 import { wakeVodNews } from "./vod-news";
 import { VodWorkspace } from "./vod-workspace";
@@ -178,6 +179,8 @@ export function createVods() {
 
   const update = (id: string, patch: Partial<VodChannel>) => setChannels((list) => list.map((one) => (one.id === id ? { ...one, ...patch } : one)));
 
+  let saving: Promise<void> = Promise.resolve();
+
   const context: VodContext = {
     userId,
     workspace,
@@ -197,7 +200,10 @@ export function createVods() {
       if (!current) return;
       const settings = { ...current.settings, ...patch };
       update(current.id, { settings });
-      await saveChannel(current.id, { settings });
+      // One at a time, each with the latest: two quick changes could otherwise arrive the wrong way round.
+      const saved = saving.then(() => saveChannel(current.id, { settings: channels().find((one) => one.id === current.id)?.settings ?? settings }));
+      saving = saved.catch(() => {});
+      await saved;
     },
     showFaces(faces, id) {
       const current = channels().find((one) => one.id === id);

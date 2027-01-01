@@ -5828,5 +5828,19 @@
   "Shared by Clip Studio and VOD Studio. A stream used in both counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Compartidos entre Clip Studio y VOD Studio. Un directo usado en los dos cuenta una vez. Con las palabras de clip activadas, plan.video escucha el directo entero, lo que gasta el tiempo de escucha más rápido.",
   "You've used this month's streams": "Has usado los directos de este mes",
   "You've used this month's {count} streams. More come with a bigger plan, or next month.": "Has usado los {count} directos de este mes. Tendrás más con un plan superior o el mes que viene.",
-  "Couldn't load your streams. Try again in a moment.": "No se pudieron cargar tus directos. Inténtalo de nuevo en un momento."
+  "Couldn't load your streams. Try again in a moment.": "No se pudieron cargar tus directos. Inténtalo de nuevo en un momento.",
+  "{count, plural, one {# hour after it ends} other {# hours after it ends}}": "{count, plural, one {# hora después de terminar} other {# horas después de terminar}}",
+  "At a set time": "A una hora fija",
+  "Nothing goes up": "No se sube nada",
+  "{count, plural, one {# video} other {# videos}}, {length} of {total}": "{count, plural, one {# vídeo} other {# vídeos}}, {length} de {total}",
+  "What goes up": "Qué se sube",
+  "Others": "Otros",
+  "Last stream": "Último directo",
+  "Skip streams under": "Omitir directos de menos de",
+  "Next: {name}'s next stream, at {time} once it ends.": "Siguiente: el próximo directo de {name}, a las {time} cuando haya terminado.",
+  "{count, plural, one {Next: {name}'s next stream, # hour after it ends.} other {Next: {name}'s next stream, # hours after it ends.}}": "{count, plural, one {Siguiente: el próximo directo de {name}, # hora después de terminar.} other {Siguiente: el próximo directo de {name}, # horas después de terminar.}}",
+  "Scheduled: “{title}”, {when}": "Programado: «{title}», {when}",
+  "Some categories": "Algunas categorías",
+  "Pick a channel": "Elige un canal",
+  "Connect another": "Conectar otro"
 }

@@ -38,6 +38,19 @@ export function countParts(vod: string, parts: readonly (Pick<VodPart, "vod" | "
   return count;
 }
 
+/** The categories of a streamer's streams, the most streamed first, and after them any other named in Auto-publish's `except`. */
+export function categoriesOf(streams: readonly Pick<TwitchBroadcast, "games">[], except: readonly string[] = []): { name: string; art: string | null }[] {
+  const found = new Map<string, { name: string; art: string | null; count: number }>();
+  for (const { games = [] } of streams) {
+    for (const { name, art } of games) {
+      const kept = found.get(name) ?? { name, art, count: 0 };
+      found.set(name, { ...kept, art: kept.art ?? art, count: kept.count + 1 });
+    }
+  }
+  const streamed = [...found.values()].sort((a, b) => b.count - a.count).map(({ name, art }) => ({ name, art }));
+  return [...streamed, ...except.filter((name) => !found.has(name)).map((name) => ({ name, art: null }))];
+}
+
 /** What Auto-publish says under its settings: what stops it, what went wrong last, what's on its way, or what went last. */
 export type AutoPublishNote =
   | { kind: "manual" | "account" | "next" }

@@ -18,7 +18,7 @@ import { clockOf, LONGEST_PART, type VodPrivacy, type VodSplit } from "@/lib/vod
 import { isSharedId } from "@/lib/workspaces";
 
 import { TemplateField } from "./template-field";
-import { YouTubeSelect } from "./vod-bits";
+import { HATCH, YouTubeSelect } from "./vod-bits";
 import { AutoPublishSettings, PRIVACY } from "./vod-auto-publish";
 import { AutoScanSwitch } from "./vod-follow";
 import { VodCtx, latestOf, settingsOf, useVods } from "./vod-shared";
@@ -190,8 +190,6 @@ function partsOf(split: VodSplit, hours: number, seconds: number): number[] {
   for (let left = seconds; left > 0; left -= each) parts.push(Math.min(each, left));
   return parts;
 }
-
-const HATCH = "repeating-linear-gradient(135deg, var(--plane-layer-3) 0 4px, transparent 4px 8px)";
 
 function StreamBar(props: { split: VodSplit; hours: number; waiting: boolean; seconds?: number }) {
   const length = () => (props.seconds && props.seconds > 0 ? props.seconds : 10 * 3600);
