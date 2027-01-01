@@ -2,10 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Show, createEffect, createResource, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createResource, createSignal, on } from "solid-js";
 import { toast } from "somoto";
 
-import { CreatorList } from "@/components/creator-list";
 import { Segmented } from "@/components/publish/controls";
 import { showPurchaseSuccess } from "@/components/purchase-success";
 import { RollingPrice } from "@/components/rolling-price";
@@ -15,8 +14,9 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, startCheckout, type PaidPlan } from "@/lib/billing";
-import { dashboardTheme } from "@/lib/dashboard-theme";
-import { msg, t } from "@/lib/i18n";
+import { cardColor, type CardColor } from "@/lib/card-colors";
+import { creatorLines, type PlanLine } from "@/lib/creator-lines";
+import { msg, rich, t } from "@/lib/i18n";
 import { CREATOR, TRIAL_DAYS, YEARLY_SAVING, creatorWith, formatPrice, planOfLevel, planPrice, priceNote, trialCharge, trialFits, trialLimits, type Billing, type Plan } from "@/lib/plans";
 import { zonedFormat } from "@/lib/time-zone";
 
@@ -27,6 +27,9 @@ const BILLING_OPTIONS: readonly { id: Billing; label: string; badge?: string }[]
 
 const FULL_DATE = zonedFormat({ month: "long", day: "numeric", year: "numeric" });
 const DAY = zonedFormat({ month: "long", day: "numeric" });
+
+/** The homepage's colours for the same three places. */
+const COLORS: Partial<Record<PlanLine["about"], CardColor>> = { streams: "yellow", editor: "pink", posts: "lavender" };
 
 type Choice = { plan: Plan; billing: Billing };
 
@@ -190,34 +193,31 @@ export function DashboardPlansView() {
 
   return (
     <div class="@container mx-auto flex w-full max-w-[1040px] flex-col gap-4">
-      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <Segmented label={t("Billing")} options={BILLING_OPTIONS} value={billing()} onChange={setBilling} class="w-fit" />
-        <Show when={pending()}>
-          {(line) => (
-            <span class="text-xs text-muted-foreground">
-              {line().text}
-              <Show when={line().keep}>
-                {(keepLabel) => (
-                  <>
-                    {" "}
-                    <button type="button" class="text-primary hover:underline focus-ring disabled:opacity-50" disabled={!!leaving()} onClick={keep}>
-                      {keepLabel()}
-                    </button>
-                  </>
-                )}
-              </Show>
-            </span>
-          )}
-        </Show>
-        <Show when={!pending() && billing() === "monthly" && comeback()}>
-          {(offer) => (
-            <span class="text-xs text-muted-foreground">
-              <span class="font-medium text-foreground">{t("{percent}% off your first month", { percent: offer().percent })}</span>{" "}
-              {t("comes off at checkout, until {date}.", { date: DAY.format(offer().until) })}
-            </span>
-          )}
-        </Show>
-      </div>
+      <Show when={pending()}>
+        {(line) => (
+          <span class="text-xs text-muted-foreground">
+            {line().text}
+            <Show when={line().keep}>
+              {(keepLabel) => (
+                <>
+                  {" "}
+                  <button type="button" class="text-primary hover:underline focus-ring disabled:opacity-50" disabled={!!leaving()} onClick={keep}>
+                    {keepLabel()}
+                  </button>
+                </>
+              )}
+            </Show>
+          </span>
+        )}
+      </Show>
+      <Show when={!pending() && billing() === "monthly" && comeback()}>
+        {(offer) => (
+          <span class="text-xs text-muted-foreground">
+            <span class="font-medium text-foreground">{t("{percent}% off your first month", { percent: offer().percent })}</span>{" "}
+            {t("comes off at checkout, until {date}.", { date: DAY.format(offer().until) })}
+          </span>
+        )}
+      </Show>
 
       <Show when={kept()}>
         {(own) => (
@@ -235,21 +235,34 @@ export function DashboardPlansView() {
         )}
       </Show>
 
-      <article class="grid overflow-hidden rounded-xl bg-(--plane-layer-1) text-(--plane-text-primary) @3xl:grid-cols-2">
-        <div class="flex flex-col p-6 @3xl:p-8">
+      <section class="rounded-xl bg-(--plane-layer-1) p-6 text-(--plane-text-primary) @3xl:p-8">
+        <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <h2 class="text-[15px] leading-6 font-medium">{t(CREATOR.name)}</h2>
-          <p class="mt-4 flex flex-wrap items-baseline gap-x-2">
-            <span class="text-[72px] leading-[0.95] font-medium tracking-[-0.05em]">
+          <Segmented label={t("Billing")} options={BILLING_OPTIONS} value={billing()} onChange={setBilling} class="w-fit" />
+        </div>
+        <div class="mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3">
+          <p class="flex items-baseline gap-x-2">
+            <span class="text-[64px] leading-none font-medium tracking-[-0.045em]">
               <RollingPrice amount={amount()} />
             </span>
             <span class="text-[15px] text-(--plane-text-tertiary)">{t("/mo")}</span>
           </p>
-          <p class="mt-3 text-[13px] leading-5 text-(--plane-text-secondary)">{note()}</p>
-
-          <p class="mt-auto pt-10 text-[13px] leading-5 font-medium">{t("Streams a month")}</p>
-          <StreamsSlider streams={streams()} billing={billing()} onChange={setStreams} class="mt-2.5 text-[13px] [--knob:36px]" />
+          <p class="text-[13px] leading-5 text-(--plane-text-secondary)">{note()}</p>
+        </div>
+        <div class="mt-7 flex flex-col gap-3 @3xl:flex-row">
+          <div class="min-w-0 flex-1 rounded-lg bg-(--plane-layer-2) p-1">
+            <StreamsSlider
+              streams={streams()}
+              billing={billing()}
+              onChange={setStreams}
+              shape="rounded-md"
+              fill="bg-current/6"
+              knob="bg-[#fff] text-[#0a0a0a] outline-[#2f6ff0]! shadow-[0_0_0_1px_rgb(0_0_0/0.06),0_1px_3px_rgb(0_0_0/0.2)]"
+              class="text-[13px] [--knob-wide:56px] [--knob:40px] sm:[--knob-wide:112px]"
+            />
+          </div>
           <Button
-            class="mt-5 h-9 w-full text-[13px]"
+            class="h-12 shrink-0 px-6 text-sm @3xl:min-w-56"
             classList={{ "animate-pulse motion-reduce:animate-none": !loaded() }}
             disabled={disabled() || !loaded()}
             aria-busy={!loaded() || leaving() === "creator"}
@@ -258,13 +271,22 @@ export function DashboardPlansView() {
             {label()}
           </Button>
         </div>
-        <CreatorList
-          plan={plan()}
-          class="flex flex-col justify-between gap-5 bg-(--plane-layer-2) p-6 text-[15px] leading-[1.45] @3xl:p-8"
-          lineClass="gap-3.5"
-          style={{ "--plan-ink": dashboardTheme() === "light" ? "#2f6ff0" : "#8db4ff" }}
-        />
-      </article>
+      </section>
+
+      <ul class="grid gap-4 @xl:grid-cols-2 @3xl:grid-cols-3">
+        <For each={creatorLines(plan())}>
+          {(line) => (
+            <li
+              class="flex min-h-28 flex-col justify-between gap-4 rounded-xl p-5 text-[17px] leading-6"
+              classList={{ "text-[#030302]": !!COLORS[line.about], "bg-(--plane-layer-1) text-(--plane-text-primary)": !COLORS[line.about] }}
+              style={COLORS[line.about] && cardColor(COLORS[line.about]!)}
+            >
+              <span class="font-medium tracking-[-0.01em] text-pretty">{rich(line.title, { ...line.values, b: (words: string) => words })}</span>
+              <span class="text-[13px] leading-5 text-pretty opacity-65">{t(line.note, line.values)}</span>
+            </li>
+          )}
+        </For>
+      </ul>
 
       <p class="pt-1 text-center text-xs leading-5 text-balance text-muted-foreground">
         <Show when={auth.accessLevel() > 1} fallback={trialDays() > 0 ? trialLimits() : t("Cancel anytime.")}>
