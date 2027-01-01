@@ -9,13 +9,13 @@ import { placeCs2Kills, placeCs2Length, prepareCs2Art, watchCs2Feed, whoIsCs2, t
 import { CS2_EXTRAS, CS2_FLASH_ASSIST_URL, CS2_WEAPONS } from '@/lib/cs2-killfeed-assets';
 import { parseLetters } from '@/lib/cs2-name-read';
 import { killfeedUi, KILLFEED_AGENTS, KILLFEED_WEAPONS } from '@/lib/killfeed-assets';
-import {
-	BADGE, nameStrip, pickNames, placeKills, placeLength, prepareArt, ROW, scanLength, watchFeed, WEAPON, whoAmI,
-	type FoundKill, type FrameSource, type PreparedArt, type Rgba,
-} from '@/lib/kill-read';
-import { createNameReader } from '@/lib/name-ocr';
+import { BADGE, nameStrip, pickNames, ROW, scanLength, WEAPON, type FoundKill, type FrameSource, type KillArt } from '@/lib/kill-read';
+import { createNameReader, type NameReader } from '@/lib/name-ocr';
 import { pictureClips } from '@/lib/scene-audio';
 import type { ClipTiming } from '@/lib/transcribe';
+
+import { once, pixels, scan } from './scan';
+import { WATCH_SHARE } from './scan-protocol';
 
 import type { Entity, World } from 'koota';
 
@@ -34,71 +34,35 @@ export type SceneCs2Kill = Cs2FoundKill & {
 
 /** The killfeed is in the frame's top right: a square across, under half way down. */
 const FEED_HEIGHT = 0.45;
-/** Both games' interfaces are laid out for a 1080 tall screen. */
+/** CS2's interface is laid out for a 1080 tall screen. */
 const BASE_HEIGHT = 1080;
 
-let art: Promise<PreparedArt> | undefined;
-
-function loadImage(url: string): Promise<HTMLImageElement> {
-	return new Promise((resolve, reject) => {
-		const image = new Image();
-		image.onload = () => resolve(image);
-		image.onerror = () => reject(new Error(`Could not load ${url}`));
-		image.src = url;
-	});
-}
-
-async function pixels(url: string, width: number | null, height: number, mirror = false): Promise<Rgba> {
-	const image = await loadImage(url);
-	const canvas = document.createElement('canvas');
-	canvas.width = width ?? Math.max(1, Math.round((image.naturalWidth * height) / image.naturalHeight));
-	canvas.height = height;
-	const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-	ctx.imageSmoothingQuality = 'high';
-	if (mirror) {
-		ctx.translate(canvas.width, 0);
-		ctx.scale(-1, 1);
-	}
-	ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-	return ctx.getImageData(0, 0, canvas.width, canvas.height);
-}
-
 /** The pictures the feed is drawn from, at the size an entry is read at. */
-function loadArt(): Promise<PreparedArt> {
-	art ??= (async () => {
-		const [agents, weapons, headshot] = await Promise.all([
-			Promise.all(KILLFEED_AGENTS.map(async (agent) => ({ name: agent.name, picture: await pixels(agent.portrait, ROW * 2, ROW) }))),
-			// The feed draws guns facing the victim, as lib/killfeed.ts does.
-			Promise.all(KILLFEED_WEAPONS.map(async (weapon) => ({ id: weapon.id, picture: await pixels(weapon.url, null, WEAPON, weapon.group === 'weapons') }))),
-			pixels(killfeedUi('headshot'), BADGE, BADGE),
-		]);
-		return prepareArt({ agents, weapons, headshot });
-	})();
-	art.catch(() => (art = undefined));
-	return art;
-}
-
-let cs2Art: Promise<Cs2Prepared> | undefined;
+const loadArt = once(async (): Promise<KillArt> => {
+	const [agents, weapons, headshot] = await Promise.all([
+		Promise.all(KILLFEED_AGENTS.map(async (agent) => ({ name: agent.name, picture: await pixels(agent.portrait, ROW * 2, ROW) }))),
+		// The feed draws guns facing the victim, as lib/killfeed.ts does.
+		Promise.all(KILLFEED_WEAPONS.map(async (weapon) => ({ id: weapon.id, picture: await pixels(weapon.url, null, WEAPON, weapon.group === 'weapons') }))),
+		pixels(killfeedUi('headshot'), BADGE, BADGE),
+	]);
+	return { agents, weapons, headshot };
+});
 
 /** Read at a third of this. */
 const CS2_ART = 96;
 
-function loadCs2Art(): Promise<Cs2Prepared> {
-	cs2Art ??= (async () => {
-		const draw = async ({ id, url }: { id: string; url: string }) => ({ id, picture: await pixels(url, null, CS2_ART) });
-		const [weapons, marks, letters] = await Promise.all([
-			Promise.all(CS2_WEAPONS.map(draw)),
-			Promise.all([...CS2_EXTRAS, { id: 'flash', url: CS2_FLASH_ASSIST_URL }].map(draw)),
-			fetch(lettersUrl).then((response) => {
-				if (!response.ok) throw new Error(`Could not load ${lettersUrl}`);
-				return response.arrayBuffer();
-			}),
-		]);
-		return prepareCs2Art({ weapons, marks }, parseLetters(letters));
-	})();
-	cs2Art.catch(() => (cs2Art = undefined));
-	return cs2Art;
-}
+const loadCs2Art = once(async (): Promise<Cs2Prepared> => {
+	const draw = async ({ id, url }: { id: string; url: string }) => ({ id, picture: await pixels(url, null, CS2_ART) });
+	const [weapons, marks, letters] = await Promise.all([
+		Promise.all(CS2_WEAPONS.map(draw)),
+		Promise.all([...CS2_EXTRAS, { id: 'flash', url: CS2_FLASH_ASSIST_URL }].map(draw)),
+		fetch(lettersUrl).then((response) => {
+			if (!response.ok) throw new Error(`Could not load ${lettersUrl}`);
+			return response.arrayBuffer();
+		}),
+	]);
+	return prepareCs2Art({ weapons, marks }, parseLetters(letters));
+});
 
 type Reader = FrameSource & { dispose: () => void };
 
@@ -153,36 +117,32 @@ async function openReader(file: Blob): Promise<Reader | null> {
 const NAMES_TIMEOUT = 60_000;
 
 /** The players' names, read off each entry; a kill whose names can't be read keeps the agents'. */
-async function readNames(kills: SceneKill[], onKill?: (done: number) => void): Promise<SceneKill[]> {
-	if (!kills.length) return kills;
+async function readNames(kills: SceneKill[], opening: Promise<NameReader>, onKill?: (done: number) => void): Promise<SceneKill[]> {
 	// Tesseract can fail to start without ever saying so; the kills shouldn't wait on it.
 	const reader = await Promise.race([
-		createNameReader(),
+		opening,
 		new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timed out starting text recognition')), NAMES_TIMEOUT)),
 	]).catch((error: unknown) => {
 		console.warn('[kill-scan] names could not be read', error);
 		return null;
 	});
 	if (!reader) return kills;
-	try {
-		const read = [];
-		for (const kill of kills) {
-			read.push({
-				killer: await reader.read(nameStrip(kill.picture, kill.names.killer, 'killer')),
-				victim: await reader.read(nameStrip(kill.picture, kill.names.victim, 'victim')),
-			});
-			onKill?.(read.length / kills.length);
-		}
-		const names = pickNames(kills, read);
-		return kills.map((kill, index) => ({ ...kill, killerName: names[index]!.killer, victimName: names[index]!.victim }));
-	} finally {
-		await reader.close();
+	const read = [];
+	for (const kill of kills) {
+		read.push({
+			killer: await reader.read(nameStrip(kill.picture, kill.names.killer, 'killer')),
+			victim: await reader.read(nameStrip(kill.picture, kill.names.victim, 'victim')),
+		});
+		onKill?.(read.length / kills.length);
 	}
+	const names = pickNames(kills, read);
+	return kills.map((kill, index) => ({ ...kill, killerName: names[index]!.killer, victimName: names[index]!.victim }));
 }
 
-/** Of the progress bar: watching the feed is most of the work, then timing each kill to its frame, then the names. */
-const WATCH_SHARE = 0.75;
-const PLACE_SHARE = 0.2;
+/** Of the progress bar: finding the kills is most of the work, then their names. */
+const FIND_SHARE = 0.95;
+/** CS2's names come with its kills, so timing those is all that's left after watching. */
+const PLACE_SHARE = 1 - WATCH_SHARE;
 
 /** Your kills and deaths in the scene's videos, by reading Valorant's killfeed in the top right. */
 export async function findKills(world: World, scene: Entity, onProgress?: (done: number) => void): Promise<SceneKill[] | null> {
@@ -218,20 +178,24 @@ export async function findCs2Kills(world: World, scene: Entity, onProgress?: (do
 type KillSource = ClipTiming & { file: Blob; asset: string };
 
 async function readKills(clips: KillSource[], onProgress?: (done: number) => void): Promise<SceneKill[]> {
-	const prepared = await loadArt();
-	const kills = await readFeeds(
-		clips,
-		{
-			watch: (reader, from, to, onFrame) => watchFeed(reader, from, to, prepared, onFrame),
-			me: (seen) => whoAmI(seen.flatMap(({ sightings }) => sightings)),
-			placeLength,
-			place: placeKills,
-		},
-		onProgress,
-	);
-	const named = await readNames(kills, (done) => onProgress?.(WATCH_SHARE + PLACE_SHARE + done * (1 - WATCH_SHARE - PLACE_SHARE)));
-	onProgress?.(1);
-	return named;
+	const sources = clips.map(({ file, asset, trimStart, trimEnd }) => ({ file, asset, from: trimStart, to: trimEnd }));
+	let opening: Promise<NameReader> | undefined;
+	try {
+		const found = await scan({ kind: 'kills', clips: sources, art: await loadArt() }, (done) => {
+			// Only a feed with kills in it gets this far before the end, and the names' model takes a while to open.
+			if (done > WATCH_SHARE && done < 1) opening ??= createNameReader();
+			onProgress?.(done * FIND_SHARE);
+		});
+		const kills = found.map(({ clip, kill }): SceneKill => {
+			const { at, origin, rate } = clips[clip]!;
+			return { ...kill, at: at ? at(kill.time) : origin + kill.time / (rate || 1) };
+		});
+		if (!kills.length) return kills;
+		opening ??= createNameReader();
+		return await readNames(kills.sort((a, b) => a.at - b.at), opening, (done) => onProgress?.(FIND_SHARE + done * (1 - FIND_SHARE)));
+	} finally {
+		opening?.then((reader) => reader.close()).catch(() => {});
+	}
 }
 
 /** How one game's feed is read. */

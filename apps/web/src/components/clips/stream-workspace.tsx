@@ -102,6 +102,8 @@ export function StreamWorkspace(props: {
   onEdit(id: string): void;
   /** Edits a clip of the scan still running. */
   onEditEarly(clip: StreamMoment): void;
+  /** Makes a clip of the scan still running a finished short. */
+  onShortEarly(clip: StreamMoment): void;
   onDownloadEarly(clip: StreamMoment, id: string): void;
   /** Ids of the clips being downloaded. */
   downloading: string[];
@@ -184,6 +186,10 @@ export function StreamWorkspace(props: {
     if (!clip) props.onEdit(id);
     else if (isWhole(clip)) props.onEditEarly(clip);
   };
+  const shortEarly = (id: string) => {
+    const clip = early().find((entry) => entry.id === id);
+    if (isWhole(clip)) props.onShortEarly(clip);
+  };
   const downloadEarly = (id: string) => {
     const clip = early().find((entry) => entry.id === id);
     if (isWhole(clip)) props.onDownloadEarly(clip, id);
@@ -242,7 +248,7 @@ export function StreamWorkspace(props: {
       <aside class={cx(PANEL, CLIP_SIDE_WIDTH, "flex shrink-0 flex-col overflow-hidden max-lg:w-full max-lg:overflow-visible")} onPointerLeave={endPeek}>
         <Show when={props.scan}>{(scan) => <Progress scan={scan()} empty={!early().length && !listed()} onStop={props.onStop} onAnother={props.onPick} />}</Show>
         <Show when={early().length}>
-          <EarlyClips clips={early()} vod={video()?.id} board={video()?.storyboard} watched={watched().clip} fill={!listed()} onPress={panel.onPress} onPeek={panel.onPeek} onEdit={edit} onDownload={downloadEarly} downloading={props.downloading} />
+          <EarlyClips clips={early()} vod={video()?.id} board={video()?.storyboard} watched={watched().clip} fill={!listed()} onPress={panel.onPress} onPeek={panel.onPeek} onEdit={edit} onShort={shortEarly} onDownload={downloadEarly} downloading={props.downloading} />
         </Show>
         <Show when={listed()}>{props.clips(panel)}</Show>
       </aside>
@@ -608,6 +614,7 @@ function EarlyClips(props: {
   onPress(id: string): void;
   onPeek(id: string): void;
   onEdit(id: string): void;
+  onShort(id: string): void;
   onDownload(id: string): void;
   downloading: string[];
 }) {
@@ -637,6 +644,7 @@ function EarlyClips(props: {
                 onPress={() => props.onPress(id)}
                 onPeek={() => props.onPeek(id)}
                 onEdit={isWhole(clip) ? () => props.onEdit(id) : undefined}
+                onShort={() => props.onShort(id)}
                 onDownload={() => props.onDownload(id)}
                 downloading={props.downloading.includes(id)}
               />

@@ -39,13 +39,14 @@ export const feedDrag = <T,>(feed: KillfeedFeed<T>, placement: object) => ({
   spacing: feed.spacing(),
 });
 
-export function EffectToggles(props: { placement: KillfeedPlacement; onChange: (key: "vibrate" | "shine" | "flash", on: boolean) => void }) {
+export function EffectToggles(props: { placement: KillfeedPlacement; /** Offered only where it's given. */ glow?: { on: boolean; onChange: (on: boolean) => void }; onChange: (key: "vibrate" | "shine" | "flash", on: boolean) => void }) {
   return (
     <Row label={t("Effects")}>
       <ToggleGrid count={3}>
         <Toggle label={t("Vibrate")} on={props.placement.vibrate} onChange={(on) => props.onChange("vibrate", on)} />
-        <Toggle label={t("Shine")} on={props.placement.shine} onChange={(on) => props.onChange("shine", on)} />
+        <Toggle label={t({ message: "Shine", context: "a light that sweeps across" })} on={props.placement.shine} onChange={(on) => props.onChange("shine", on)} />
         <Toggle label={t("Kill flash")} on={props.placement.flash} onChange={(on) => props.onChange("flash", on)} />
+        <Show when={props.glow}>{(glow) => <Toggle label={t("Kill zoom and glow")} on={glow().on} onChange={(on) => glow().onChange(on)} />}</Show>
       </ToggleGrid>
     </Row>
   );

@@ -76,6 +76,11 @@ export function getPreviewScale(world: World): number {
 	return Number.isFinite(value) ? Math.min(1, Math.max(MIN_PREVIEW_SCALE, value)) : 1;
 }
 
+/** A document pixel in canvas pixels. A filter's radius is in the latter, whatever the context's transform. */
+export function getFilterScale(world: World): number {
+	return getCameraScale(world) * (world.get(RenderSurface)?.resolution ?? 1) * getPreviewScale(world);
+}
+
 /**
  * Visible stage size in CSS pixels, or null before a surface is mounted. Taken
  * from the render surface rather than the DOM so it matches what was drawn.

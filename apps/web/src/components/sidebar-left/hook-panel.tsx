@@ -74,7 +74,7 @@ export function HookPanel() {
 
   const write = (words: string) => {
     const current = hook();
-    if (current) editor.editText(current, words);
+    if (current) editor.typeText(current, words);
     else if (words.trim()) add(words);
   };
 

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { videoOf } from "@/lib/clip-chat";
 import { clipLength } from "@/lib/clip-cuts";
+import { canBeShort } from "@/lib/clip-short";
 import { clock, duplicateClip, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { isUploads, needsVideo, uploadsStream } from "@/lib/clip-uploads";
 import { t } from "@/lib/i18n";
@@ -23,7 +24,7 @@ import { ClipPicker } from "./clip-picker";
 import { changeSavedUploads, putBackUpload } from "./studio";
 import { UploadClipsButton } from "./upload-clips";
 
-type ProjectActions = { onOpen(id: string): void; onDuplicate(id: string): void; onDelete(id: string): void };
+type ProjectActions = { onOpen(id: string): void; onShort?(id: string): void; onDuplicate(id: string): void; onDelete(id: string): void };
 
 /** The start page's Projects tab. */
 export function ProjectGrid(props: { stream: ClipStream; list: boolean } & ProjectActions) {
@@ -35,7 +36,7 @@ export function ProjectGrid(props: { stream: ClipStream; list: boolean } & Proje
 }
 
 /** The Projects page's cards for videos added in Clip Studio and not opened in the editor yet. */
-export function UploadCards(props: { clips: ClipEdit[]; user: string | undefined; onOpen(id: string): void }) {
+export function UploadCards(props: { clips: ClipEdit[]; user: string | undefined; onOpen(id: string): void; onShort(id: string): void }) {
   const change = (next: (clips: ClipEdit[]) => ClipEdit[]) => void changeSavedUploads(props.user, next).catch((error: unknown) => console.error("[clips] couldn't save", error));
   const duplicate = async (id: string) => {
     const clip = props.clips.find((entry) => entry.id === id);
@@ -49,7 +50,7 @@ export function UploadCards(props: { clips: ClipEdit[]; user: string | undefined
     change((clips) => clips.filter((entry) => entry.id !== id));
     toast(t("Project deleted"), { action: { label: t("Undo"), onClick: () => void putBackUpload(props.user, clip) } });
   };
-  return <ProjectCards stream={{ ...uploadsStream(), clips: props.clips }} list={false} onOpen={props.onOpen} onDuplicate={(id) => void duplicate(id)} onDelete={remove} />;
+  return <ProjectCards stream={{ ...uploadsStream(), clips: props.clips }} list={false} onOpen={props.onOpen} onShort={props.onShort} onDuplicate={(id) => void duplicate(id)} onDelete={remove} />;
 }
 
 function ProjectCards(props: { stream: ClipStream; list: boolean } & ProjectActions) {
@@ -78,7 +79,7 @@ function ProjectCards(props: { stream: ClipStream; list: boolean } & ProjectActi
             </Show>
           );
           return (
-            <ProjectMenu onOpen={() => props.onOpen(clip.id)} onDuplicate={() => props.onDuplicate(clip.id)} onDelete={() => props.onDelete(clip.id)}>
+            <ProjectMenu onOpen={() => props.onOpen(clip.id)} onShort={props.onShort && !empty && canBeShort(clip) ? () => props.onShort!(clip.id) : undefined} onDuplicate={() => props.onDuplicate(clip.id)} onDelete={() => props.onDelete(clip.id)}>
               <DashboardCardButton class={props.list ? "flex-row items-center gap-4 py-2" : undefined} onClick={() => props.onOpen(clip.id)} onDelete={() => props.onDelete(clip.id)}>
                 <DashboardCardPreview class={props.list ? "w-28 shrink-0 bg-(--plane-layer-2)" : "bg-(--plane-layer-2)"}>
                   {picture}
@@ -96,7 +97,7 @@ function ProjectCards(props: { stream: ClipStream; list: boolean } & ProjectActi
   );
 }
 
-function ProjectMenu(props: { onOpen(): void; onDuplicate(): void; onDelete(): void; children: JSX.Element }) {
+function ProjectMenu(props: { onOpen(): void; onShort?(): void; onDuplicate(): void; onDelete(): void; children: JSX.Element }) {
   return (
     <ContextMenu modal={false}>
       <ContextMenuTrigger as="div" class="contents">
@@ -105,6 +106,9 @@ function ProjectMenu(props: { onOpen(): void; onDuplicate(): void; onDelete(): v
       <ContextMenuPortal>
         <ContextMenuContent class="w-45 gap-0">
           <ContextMenuItem onSelect={() => props.onOpen()}>{t("Open")}</ContextMenuItem>
+          <Show when={props.onShort}>
+            <ContextMenuItem onSelect={() => props.onShort?.()}>{t("Auto-edit")}</ContextMenuItem>
+          </Show>
           <ContextMenuItem onSelect={() => props.onDuplicate()}>{t("Duplicate")}</ContextMenuItem>
           <ContextMenuSeparator class="my-2" />
           <ContextMenuItem variant="destructive" onSelect={() => props.onDelete()}>{t("Delete")}</ContextMenuItem>

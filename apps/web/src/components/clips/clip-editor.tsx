@@ -32,9 +32,8 @@ import { track } from "@/lib/analytics";
 import { clipLook } from "@/lib/clip-analytics";
 import { cx } from "@/lib/cva";
 import { captionTracksFor, chooseCaptionTracks, rememberCaptionTracks, rememberedCaptionTracks, toggledTracks } from "@/lib/caption-track";
-import { voiceLevels, quietVoices } from "@/lib/caption-voices";
 import type { TimeRange } from "@/lib/caption-edit";
-import { audioPeaks, audioTrackNames, extractSpeechWav } from "@/lib/clip-audio";
+import { audioPeaks, audioTrackNames } from "@/lib/clip-audio";
 import {
   clipCuts,
   clipLength,
@@ -59,8 +58,7 @@ import { msg, t } from "@/lib/i18n";
 import { NETWORK_PREVIEWS, previewBounds } from "@/lib/network-previews";
 import { RemoveWatermark } from "@/components/remove-watermark";
 import { downloadsMarked } from "@/lib/paid-tools";
-import { snapToSpeech } from "@/lib/speech-timing";
-import { CaptionsRanOut, transcribeAudio } from "@/lib/transcribe";
+import { CaptionsRanOut } from "@/lib/transcribe";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CropId } from "@/lib/stream-layouts";
 import { watermarkFont } from "@/lib/watermark";
 import type { MarkSide } from "@/projects";
@@ -90,6 +88,7 @@ import { editingPicture, setEditingPicture } from "./picture-style";
 import { templateForNewClips } from "./clip-templates";
 import { drawClipKills } from "./clip-killfeed";
 import { KILLFEED_EXTENSION } from "./clip-killfeed-tab";
+import { listenToTrack, putHeard } from "./clip-listen";
 import { clipFramesAt, clipMedia, clipPlay, clipProxy, clipStrip, type ClipPlay } from "./clip-media";
 import { StoryboardThumb } from "./clip-list";
 import { CropEditor } from "./crop-editor";
@@ -958,19 +957,11 @@ export function ClipEditor(props: ClipEditorProps) {
   const undo = () => travel(past, setPast, setFuture);
   const redo = () => travel(future, setFuture, setPast);
 
-  /** Words heard of the clip's whole range, so trims and cuts have them later; the captions are made from them too. */
-  /** What one of the upload's audio tracks says over the clip, broadcast time, or its main one's with none. Null once the video's gone. */
+  /** Null once the video's gone. */
   async function listenTo(track: number | undefined): Promise<TrackHeard | null> {
     const loaded = media() ?? (await clipMedia(props.video, props.clip, shut.signal).catch(() => null));
     if (!loaded) return null;
-    const { range } = props.clip;
-    const speech = await extractSpeechWav(loaded.file, loaded.at(range.start), loaded.at(range.end), track);
-    if (!speech) return { words: [], quiet: [] };
-    const { language, game, title } = props.clip.video ?? props.video;
-    const heard = snapToSpeech(await transcribeAudio(speech.wav, { language, about: [game, title, loaded.file.name] }), speech.envelope);
-    const shift = range.start - loaded.at(range.start) + speech.mediaStart;
-    const words = heard.flatMap((segment) => segment.words).map((word) => ({ ...word, start: Math.round((word.start + shift) * 1000) / 1000, end: Math.round((word.end + shift) * 1000) / 1000 }));
-    return { words, quiet: [...quietVoices(voiceLevels(heard, speech.envelope))] };
+    return listenToTrack(props.video, props.clip, loaded, track);
   }
 
   async function listen(): Promise<boolean> {
@@ -978,9 +969,7 @@ export function ClipEditor(props: ClipEditorProps) {
     const heard = await Promise.all((tracks ?? [undefined]).map(listenTo));
     if (heard.some((entry) => !entry)) return false;
     props.update((clip) => {
-      clip.words = [];
-      heard.forEach((entry, index) => putTrackHeard(clip, entry!, tracks?.[index]));
-      clip.heard = true;
+      putHeard(clip, heard as TrackHeard[], tracks);
     });
     return props.clip.words.length > 0;
   }

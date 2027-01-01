@@ -25,7 +25,7 @@ export type ProjectLook = {
 };
 
 const MOST_SIDE = 8192;
-const MOTIONS = ["drop", "pop", "slide", "words", "fade"] satisfies HookMotion[];
+const MOTIONS = ["drop", "pop", "slide", "words", "fade", "none"] satisfies HookMotion[];
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);

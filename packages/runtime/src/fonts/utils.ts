@@ -12,12 +12,6 @@ import { Fonts } from '../traits';
 import type { World } from 'koota';
 import type * as types from './types';
 
-const STYLE_MAP = {
-	[FontStyle.NORMAL]: 'normal',
-	[FontStyle.ITALIC]: 'italic',
-	[FontStyle.OBLIQUE]: 'oblique',
-} as const;
-
 /** The environment's FontFaceSet: document.fonts on a page, self.fonts in a worker. */
 function getFontFaceSet(): FontFaceSet | null {
 	const scope = globalThis as { document?: { fonts?: FontFaceSet }; fonts?: FontFaceSet };
@@ -77,7 +71,8 @@ export async function loadWebFont(
 		weight = weights.length > 1 ? `${weights[0]} ${weights[weights.length - 1]}` : weights[0];
 	}
 
-	const fontFace = new FontFace(family, source, { weight, style: STYLE_MAP[style] });
+	// Every file here is upright: called italic, the browser wouldn't slant it.
+	const fontFace = new FontFace(family, source, { weight });
 
 	const key = `${font.source} ${font.weight}`;
 	const loading = new Promise((resolve, reject) => {

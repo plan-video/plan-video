@@ -227,6 +227,9 @@ export function sceneLayout(world: World, scene: Entity): WorkflowLayout | null 
 	return drawn && drawn.id !== saved?.id ? { id: drawn.id, crops: drawn.crops } : saved;
 }
 
+/** The scene's main video, and the layout it's in, if any. */
+export const mainVideo = (world: World): Pick<LayoutTarget, 'video' | 'source' | 'drawn'> | null => findTarget(world);
+
 /** `box` is where it shows on the scene's frame, its corners rounded by `radius`; `crop` the part of the video in it. */
 export type LayoutPart = { clip: Entity; box: Box; radius: number; crop: Box };
 

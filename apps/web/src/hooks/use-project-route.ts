@@ -48,7 +48,8 @@ function dashboardAt(path: string, view?: string): string {
   return view ? `${path}?dashboard=${encodeURIComponent(view)}` : path;
 }
 
-export type ProjectRouteState = { returnTo?: string };
+/** `makeShort`: made a finished short as soon as it's open. */
+export type ProjectRouteState = { returnTo?: string; makeShort?: boolean };
 
 export function useReturnHere() {
   const location = useLocation();

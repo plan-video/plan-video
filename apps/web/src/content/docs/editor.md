@@ -52,7 +52,7 @@ Search at the top looks through everything but the layouts, and in **GIFs**, **M
 
 ### On the timeline
 
-The buttons above the timeline cut and add without leaving it. **Split** cuts the clip in two at the playhead, and **Delete** removes what's selected. **Add** puts a **Text**, a **Shape**, a **Solid color** over the whole frame or an **Adjustment layer** at the playhead, or an **Empty layer** on top. **Record** records your voice from the playhead as the video plays; press **Stop**, or let the video end. To cut away everything before or after the playhead, right-click a clip. **More options**, on the right, turns **Snap** and **Close gaps** on or off.
+The buttons above the timeline cut and add without leaving it. **Split** cuts the clip in two at the playhead, and **Delete** removes what's selected. **Add** puts a **Text**, a **Shape**, a **Solid color** over the whole frame or an **Adjustment layer** at the playhead, or an **Empty layer** on top. **Record** records your voice from the playhead as the video plays; press **Stop**, or let the video end. **Auto-edit** edits the video into a [finished vertical short](/docs/clip-studio#auto-edit-a-clip) as you watch. To cut away everything before or after the playhead, right-click a clip. **More options**, on the right, turns **Snap** and **Close gaps** on or off.
 
 With **Close gaps** on, deleting a clip from the middle of the video moves everything after it up, so no black hole is left. Captions, text and sounds that sat only on that clip go with it, while the hook stays and the music plays on. Turn it off to delete clips without moving anything else.
 

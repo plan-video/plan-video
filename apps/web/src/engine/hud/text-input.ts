@@ -92,7 +92,7 @@ export function mountTextInput(world: World, entity: Entity, point?: Point, sour
 	input.addEventListener('input', () => {
 		if (!entity.isAlive()) return;
 		if (source) source.apply(input.value);
-		else editor.editText(entity, input.value);
+		else editor.typeText(entity, input.value);
 		restart();
 	});
 

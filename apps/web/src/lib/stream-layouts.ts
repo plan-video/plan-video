@@ -479,6 +479,13 @@ export const GAME_LAYOUTS: StreamLayout[] = GAMES.flatMap(gameLayouts);
 export const findStreamLayout = (id: string | null | undefined): StreamLayout | undefined =>
   STREAM_LAYOUTS.find((layout) => layout.id === id) ?? GAME_LAYOUTS.find((layout) => layout.id === id);
 
+/** A wide video in a frame of its own shape: 1080×1920 is then the upright middle of it, and the slot goes past its sides. */
+export const WHOLE_VIDEO = "whole-video";
+export const wholeVideoSlots = (source: { width: number; height: number }): Slot[] => {
+  const width = (LAYOUT_HEIGHT * source.width) / source.height;
+  return [{ crop: "gameplay", box: { x: (LAYOUT_WIDTH - width) / 2, y: 0, width, height: LAYOUT_HEIGHT } }];
+};
+
 export function getStreamLayout(id: string): StreamLayout {
   return findStreamLayout(id) ?? STREAM_LAYOUTS[0]!;
 }

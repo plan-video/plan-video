@@ -52,7 +52,7 @@ export type PostOptions = {
   killPlace?: KillPlace;
   lines?: PostLines | null;
   /** Pictures riding the hook, or up over the captions from `start` to `end` seconds into the post. */
-  images?: ({ file: File; on: "hook" } | ({ file: File; on: "captions"; start: number; end: number; moving?: MovingFiles } & PictureMotion) | ({ file: File } & PostTag))[];
+  images?: ({ file: File; on: "hook" } | ({ file: File; on: "captions"; start: number; end: number; moving?: MovingFiles; row?: string } & PictureMotion) | ({ file: File } & PostTag))[];
   /** The clips' own sound, as a share of how loud they are. */
   sound?: number;
   /** A sound file of the person's own under the clips, from `start` seconds into the post (0 when left out). */
@@ -152,7 +152,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
       const picture = { src: asset.path, width: asset.width, height: asset.height };
       if (image.on === "hook") images.push({ ...picture, on: "hook" });
       else if (image.on === "tag") images.push({ ...picture, on: "tag", x: image.x, y: image.y, in: image.in, start: image.start, end: image.end, out: image.out });
-      else images.push({ ...picture, on: "captions", start: image.start, end: image.end, x: image.x, y: image.y, in: image.in, out: image.out, loop: image.loop });
+      else images.push({ ...picture, on: "captions", start: image.start, end: image.end, x: image.x, y: image.y, in: image.in, out: image.out, loop: image.loop, ...(image.row ? { row: image.row } : {}) });
     }
     if (clips.length && options.soundTrack) {
       const [asset] = await importFiles(library, [options.soundTrack], SOUNDS_FOLDER);

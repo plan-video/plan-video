@@ -159,14 +159,14 @@ async function clipMusicFile(clip: ClipEdit): Promise<PostOptions["music"]> {
 const imageFile = (image: ClipImage, name: string) => new File([image.blob], `${name}.${image.blob.type.split("/")[1]?.replace("jpeg", "jpg") || "png"}`, { type: image.blob.type });
 
 /** The clip's pictures as files for its project, on the post's clock; caption ones drawn in their style. */
-async function clipImageFiles(clip: ClipEdit): Promise<NonNullable<PostOptions["images"]>> {
+export async function clipImageFiles(clip: ClipEdit): Promise<NonNullable<PostOptions["images"]>> {
   const hook = hookImages(clip).map((image, i) => ({ file: imageFile(image, `hook-${i + 1}`), on: "hook" as const }));
   const captions = await Promise.all(
     clipPictures(clip).map(async ({ image, start, end, x }, i) => {
       const style = pictureStyleOf(image.style);
       if (image.moving) return { ...(await movingFiles(image, end - start)), on: "captions" as const, start, end, ...pictureMotion(style), ...(x !== undefined ? { x } : {}) };
       const file = new File([await bakedPng(image.blob, style)], `picture-${i + 1}.png`, { type: "image/png" });
-      return { file, on: "captions" as const, start, end, ...pictureMotion(style), ...(x !== undefined ? { x } : {}) };
+      return { file, on: "captions" as const, start, end, ...pictureMotion(style), ...(x !== undefined ? { x } : {}), ...(image.row ? { row: image.row } : {}) };
     }),
   );
   return [...hook, ...captions];

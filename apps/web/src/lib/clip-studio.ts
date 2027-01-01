@@ -12,17 +12,18 @@ import { layoutParts, layoutPieces, type LayoutPart } from "@/lib/clip-layouts";
 
 export { captionLines, captioned, insideClip, voiceOff, type CaptionLine };
 import { postTexts, type ClipText } from "@/lib/clip-texts";
-import { clipVisuals, KILL_FLASH_SECONDS, type ClipVisualEffect, type PostVisual } from "@/lib/clip-visual-effects";
+import { clipVisuals, KILL_FLASH_SECONDS, KILL_HIT_SECONDS, type ClipVisualEffect, type PostVisual } from "@/lib/clip-visual-effects";
 import { msg } from "@/lib/i18n";
 import { KILLFEED_SECONDS, type KillfeedPlayer, type KillfeedSpec } from "@/lib/killfeed";
 import { killfeedAgent } from "@/lib/killfeed-assets";
-import { HOOK_PICTURES, HOOK_SECONDS, HOOK_SIZE, HOOK_SOUND_VOLUME, HOOK_Y, restyledLook, type HookMotion, type KillPlace, type PostCaptions, type PostHook, type PostLines } from "@/lib/post-builder";
+import { HOOK_PICTURES, HOOK_SECONDS, HOOK_SIZE, HOOK_SOUND_VOLUME, HOOK_Y, restyledLook, type HookAccent, type HookMotion, type KillPlace, type PostCaptions, type PostHook, type PostLines } from "@/lib/post-builder";
 import { hideSwears } from "@/lib/swear-words";
 import { segmentWords } from "@/lib/transcript-lines";
 import { trackVoice, voiceTrack, withoutEchoes } from "@/lib/track-words";
 
 import type { CleanSettings } from "@/lib/clean-sound";
 import { pictureStyleOf, type PictureStyle } from "@/lib/clip-pictures";
+import type { ShortBefore } from "@/lib/clip-short";
 import type { ClipTag } from "@/lib/clip-tag";
 import type { ClipChat, ClipChatLook } from "@/lib/clip-chat-messages";
 import { captionTemplateOf, type CaptionTemplate } from "@/lib/caption-templates";
@@ -162,6 +163,7 @@ export const HOOK_MOTIONS: { id: HookMotion; label: string }[] = [
   { id: "slide", label: msg("Slide") },
   { id: "words", label: msg("Words") },
   { id: "fade", label: msg("Fade") },
+  { id: "none", label: msg({ message: "None", context: "no animation" }) },
 ];
 
 /** New clips' hook: bold italic words that pop in. */
@@ -214,11 +216,11 @@ export type ClipEdit = {
   camSpots?: CamSpots;
   looked: boolean;
   /**
-   * `off`: speakers whose words stay out of the captions. `clean`: swear words show as "f***".
+   * `off`: speakers whose words stay out of the captions. `clean`: swear words show as "f***". `shake`: they shake slightly.
    * `tracks`: the upload's audio tracks the words are heard on, from 1, the first heard first; unset, its main one.
    * `track`: the one track saved before several could be picked. `font`: a face in place of the style's own.
    */
-  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; voice?: CaptionVoice; tracks?: number[]; track?: number; own?: OwnStyle; font?: TextFont };
+  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; shake?: boolean; voice?: CaptionVoice; tracks?: number[]; track?: number; own?: OwnStyle; font?: TextFont };
   /** Broadcast time; only words inside [start, end] are captioned. */
   words: ClipWord[];
   /** False when nothing was heard yet: captions are then written when the clip is made. */
@@ -227,7 +229,7 @@ export type ClipEdit = {
   heardTracks?: Record<string, { words: ClipWord[]; off?: string[] }>;
   /** `y`: its middle as a share of the frame, or null to sit clear of the layout's faces and UI. */
   /** `own`: a style the person made, in place of `look`. `font`: a face in place of the style's own. */
-  hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; own?: OwnStyle; font?: TextFont; color?: string | null; motion?: HookMotion; sounds?: boolean; volume?: number; voice?: HookVoice };
+  hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; own?: OwnStyle; font?: TextFont; color?: string | null; accent?: HookAccent; motion?: HookMotion; sounds?: boolean; volume?: number; voice?: HookVoice };
   title: string;
   caption: string;
   score: number | null;
@@ -245,8 +247,8 @@ export type ClipEdit = {
   kills?: number;
   /** When each of those kills came in, in broadcast seconds. */
   killTimes?: number[];
-  /** Valorant's killfeed over the clip, read off the stream; `looked` once it has been read. Saved before the rest were. */
-  killfeed?: { on: boolean; looked: boolean; kills: ClipKill[]; names?: KillNames; animation?: KillfeedAnimation; vibrate?: boolean; shine?: boolean; flash?: boolean; x?: number | null; y?: number | null; size?: number };
+  /** Valorant's killfeed over the clip, read off the stream; `looked` once it has been read. Saved before the rest were. `zoom`: false when a `glow` only lights the picture. */
+  killfeed?: { on: boolean; looked: boolean; kills: ClipKill[]; names?: KillNames; animation?: KillfeedAnimation; vibrate?: boolean; shine?: boolean; flash?: boolean; glow?: boolean; zoom?: boolean; x?: number | null; y?: number | null; size?: number };
   /** Pictures added to it: one riding the hook, others popping up over the captions. */
   images?: ClipImage[];
   /** The look new caption pictures start with: the one last used on all of them. */
@@ -271,6 +273,8 @@ export type ClipEdit = {
   video?: StreamVideo;
   /** Who in chat typed the command for it. */
   by?: string;
+  /** Made into a finished short, and what that changed; see `clip-short.ts`. */
+  short?: ShortBefore;
   /** Came in from chat and not opened yet. */
   fresh?: boolean;
   /** The clip's own sound, as a share of how loud the stream was; 1 when never set. */
@@ -342,14 +346,15 @@ export type ClipKill = KillfeedSpec & { at: number };
 export type KillNames = "players" | "agents";
 
 /** How the clip's kills come in, go and look while they're up. */
-/** `flash`: the whole frame flashes white as each of your kills comes in. */
-export type KillMotion = { animation: KillfeedAnimation; vibrate: boolean; shine: boolean; flash: boolean };
+/** As each of your kills comes in, `flash` turns the gameplay white for a moment and `glow` zooms and lights up the picture. */
+export type KillMotion = { animation: KillfeedAnimation; vibrate: boolean; shine: boolean; flash: boolean; glow: boolean };
 
 export const killMotion = (clip: ClipEdit): KillMotion => ({
   animation: clip.killfeed?.animation ?? "fade",
   vibrate: !!clip.killfeed?.vibrate,
   shine: !!clip.killfeed?.shine,
   flash: !!clip.killfeed?.flash,
+  glow: !!clip.killfeed?.glow,
 });
 
 /** Where the clip's kills were put and how big. */
@@ -770,6 +775,7 @@ export function postCaptions(clip: ClipEdit): PostCaptions | null {
     ...(clip.captions.color ? { fill: clip.captions.color } : {}),
     words: clip.captions.words,
     ...(clip.captions.y !== null ? { y: clip.captions.y } : {}),
+    ...(clip.captions.shake ? { shake: true } : {}),
   };
 }
 
@@ -783,6 +789,7 @@ export function postHook(clip: ClipEdit): PostHook | null {
     ...(hookYOf(hook) !== null ? { y: hookYOf(hook)! } : {}),
     look: hookLookKey(hook),
     ...(hook.color ? { fill: hook.color } : {}),
+    ...(hook.accent ? { accent: hook.accent } : {}),
     motion: hookMotionOf(hook),
     ...(hook.sounds ? { sounds: true, ...(hook.volume !== undefined ? { volume: hook.volume } : {}) } : {}),
   };
@@ -884,8 +891,9 @@ export const madeStill = (clip: ClipEdit): boolean => !!clip.project && clip.pro
 /**
  * A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word,
  * or for one put anywhere ("free") the moment it comes up, staying `seconds` of the post; a hook's picture has none.
+ * Ones of the same `row` never overlap, and share a row of that name on the editor's timeline.
  */
-export type ClipImage = { id: string; blob: Blob; width: number; height: number; on: "hook" | "captions" | "free"; at: number; seconds?: number; style?: PictureStyle; moving?: MovingPicture };
+export type ClipImage = { id: string; blob: Blob; width: number; height: number; on: "hook" | "captions" | "free"; at: number; seconds?: number; style?: PictureStyle; moving?: MovingPicture; row?: string };
 
 /**
  * A GIF (its file is the picture's `blob`) or a video, kept with the clip's own files as `video`, `blob` its first frame.
@@ -1071,16 +1079,37 @@ export function shownKills(clip: ClipEdit): { kill: ClipKill; start: number; end
 export const postGrade = (clip: ClipEdit): Partial<GradeValues> | null =>
   clip.grade && gradePrimitives({ ...NEUTRAL_GRADE, ...clip.grade }) ? clip.grade : null;
 
-/** The effects the post shows: the ones put on it, then a flash as each of your kills comes in (not your deaths). */
+/** The effects the post shows: the ones put on it, then a flash or a glow as each of your kills comes in (not your deaths). */
 export function postVisuals(clip: ClipEdit): PostVisual[] {
   const visuals = clipVisuals(clip);
-  if (!clip.killfeed?.flash) return visuals;
+  if (!clip.killfeed?.flash && !clip.killfeed?.glow) return visuals;
   const length = clipLength(clip);
-  const flashes = clipKills(clip)
-    .filter(({ kill }) => !kill.enemyKill)
-    .map(({ start }): PostVisual => ({ kind: "killFlash", strength: "medium", start, end: round(Math.min(length, start + KILL_FLASH_SECONDS)) }))
-    .filter((flash) => flash.end - flash.start >= 0.05);
-  return [...visuals, ...flashes].sort((a, b) => a.start - b.start);
+  const own = clipKills(clip).filter(({ kill }) => !kill.enemyKill);
+  const starts = own.map(({ start }) => start);
+  const flashes = starts.map((start): PostVisual => ({ kind: "killFlash", strength: "medium", start, end: round(Math.min(length, start + KILL_FLASH_SECONDS)) }));
+  return [...visuals, ...(clip.killfeed.flash ? flashes : []), ...(clip.killfeed.glow ? killHits(starts, length, visuals, clip.killfeed.zoom ?? true) : [])].filter(({ start, end }) => end - start >= 0.05).sort((a, b) => a.start - b.start);
+}
+
+/** Between two kills this far apart the picture stays zoomed in. */
+const ZOOMED_SECONDS = { least: 0.65, most: 2.5 };
+
+/** A glow on each kill, the last of them the brightest. With `zooms` and another kill coming, the picture zooms in on the one and back out on the next. */
+function killHits(starts: number[], length: number, visuals: PostVisual[], zooms: boolean): PostVisual[] {
+  // Two at once would light it twice over.
+  const kills = starts.reduce<number[]>((kept, start) => (kept.length && start - kept.at(-1)! < KILL_HIT_SECONDS ? kept : [...kept, start]), []);
+  let close = false;
+  return kills.map((start, index): PostVisual => {
+    const next = kills[index + 1];
+    const strength = index > 0 && next === undefined ? "strong" : "medium";
+    const over = round(Math.min(length, start + KILL_HIT_SECONDS));
+    if (close) {
+      close = false;
+      return { kind: "killZoomOut", strength, start, end: over };
+    }
+    const back = (next ?? Infinity) + KILL_HIT_SECONDS;
+    close = zooms && next !== undefined && next - start >= ZOOMED_SECONDS.least && next - start <= ZOOMED_SECONDS.most && back <= length && !visuals.some((visual) => visual.start < back && visual.end > start);
+    return close ? { kind: "killZoomIn", strength, start, end: next! } : { kind: "killGlow", strength, start, end: over };
+  });
 }
 
 // Saved per person; a guest's clips last only while the page is open.

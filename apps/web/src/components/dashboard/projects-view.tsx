@@ -401,7 +401,7 @@ export function DashboardProjectsView() {
           >
             <Show when={uploads().length}>
               <Suspense>
-                <UploadCards clips={uploads()} user={user()} onOpen={(id) => setParams({ dashboard: "clips", vod: "uploads", clip: id, from: undefined, folder: undefined })} />
+                <UploadCards clips={uploads()} user={user()} onOpen={(id) => setParams({ dashboard: "clips", vod: "uploads", clip: id, from: undefined, folder: undefined })} onShort={(id) => setParams({ dashboard: "clips", vod: "uploads", clip: id, make: "short", from: undefined, folder: undefined })} />
               </Suspense>
             </Show>
             <EachProject each={visibleProjects()}>

@@ -255,6 +255,7 @@ export const ANIMATION_TYPES: Record<string, AnimationType> = {
 	flicker: AnimationType.FLICKER,
 	breathe: AnimationType.BREATHE,
 	vibrate: AnimationType.VIBRATE,
+	jitter: AnimationType.JITTER,
 };
 
 export const CAPTION_PRESETS: Record<string, CaptionType> = {

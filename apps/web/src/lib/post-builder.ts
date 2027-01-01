@@ -22,6 +22,8 @@ import {
   type LayoutLine,
   type LinePlaces,
   type Slot,
+  WHOLE_VIDEO,
+  wholeVideoSlots,
 } from "./stream-layouts";
 import { TAG_LEFT, TAG_Y } from "./clip-tag";
 import { EDITOR_EFFECT_NAMES, visualTracks, type EffectKey, type PostVisual } from "./clip-visual-effects";
@@ -36,9 +38,9 @@ export const HOOK_SIZE = 88;
 /** Under the feed's own buttons at the top. */
 export const HOOK_Y = 340 / 1920;
 
-/** How the hook comes in. */
-export type HookMotion = "drop" | "pop" | "slide" | "words" | "fade";
-const HOOK_IN: Record<Exclude<HookMotion, "words" | "drop">, { type: string; seconds: number }> = {
+/** How the hook comes in; "none" is there from the first frame. */
+export type HookMotion = "drop" | "pop" | "slide" | "words" | "fade" | "none";
+const HOOK_IN: Record<Exclude<HookMotion, "words" | "drop" | "none">, { type: string; seconds: number }> = {
   pop: { type: "pop", seconds: 0.3 },
   slide: { type: "slideDown", seconds: 0.45 },
   fade: { type: "fade", seconds: 0.4 },
@@ -47,6 +49,7 @@ export const HOOK_OUT_SECONDS = 0.3;
 
 /** Seconds the hook takes to come in: word by word, a fifth of a second a word, done by half its time. */
 export function hookInSeconds(motion: HookMotion, text: string, seconds: number): number {
+  if (motion === "none") return 0;
   if (motion === "drop") return DROP_BLUR_SECONDS;
   if (motion !== "words") return HOOK_IN[motion].seconds;
   const words = text.trim().split(/\s+/).filter(Boolean).length;
@@ -118,7 +121,16 @@ export type PostCaptions = {
   words?: number;
   /** The captions' middle as a share of the frame's height; the layout's own place when left out. */
   y?: number;
+  /** They shake slightly for as long as they're up. */
+  shake?: boolean;
 };
+
+/** One round of the captions' shake. */
+export const CAPTION_SHAKE_SECONDS = 1;
+
+export const captionShake = (): PostNode => node("animation", { type: "jitter", phase: "loop", duration: CAPTION_SHAKE_SECONDS });
+
+export type HookAccent = { text: string; color: string };
 
 export type PostHook = {
   text: string;
@@ -131,6 +143,8 @@ export type PostHook = {
   look?: TextLookName | WrittenLook;
   /** The words' colour in place of the look's; on a boxed look, the box's. */
   fill?: string;
+  /** A part of the words in a colour of its own. */
+  accent?: HookAccent;
   motion?: HookMotion;
   /** Plays the motion's sounds. */
   sounds?: boolean;
@@ -147,7 +161,7 @@ export type PostText = {
   size: number;
   look: TextLookName;
   fill?: string;
-  motion: Exclude<HookMotion, "drop"> | "none";
+  motion: Exclude<HookMotion, "drop">;
   x: number;
   y: number;
   width: number;
@@ -291,6 +305,7 @@ export function postLayout(layoutId: string, clip: { width: number; height: numb
 }
 
 function layoutFor(layoutId: string, clip: { width: number; height: number }, found: Crops = {}, picture?: Box, spots?: CamSpots): { slots: Slot[]; crops: Crops } {
+  if (layoutId === WHOLE_VIDEO) return { slots: wholeVideoSlots(clip), crops: { gameplay: { x: 0, y: 0, width: clip.width, height: clip.height } } };
   const layout = getStreamLayout(layoutId);
   const fractions: Crops = {};
   for (const spec of layout.crops) fractions[spec.id] = found[spec.id] ?? defaultCrop(spec, clip.width / clip.height);
@@ -484,7 +499,12 @@ export function buildPost(spec: PostSpec): PostNode {
     : [];
   const hookSeconds = hookShown ? Math.min(hookSecondsBeside(firstSlots, hookShown, boxes, spec.killPlace), length) : 0;
   const auto = captions && captions.y === undefined && first ? captionsAt(firstSlots, hookShown) : null;
-  const placed = !captions ? null : captions.y !== undefined ? captions.y * LAYOUT_HEIGHT : auto === null ? null : captionsClearOfKills(auto, captions.fontSize ?? KILL_CAPTION_SIZE, boxes);
+  const captionSize = captions?.fontSize ?? KILL_CAPTION_SIZE;
+  const over = Math.max(captionSize, ...(spec.images ?? []).map((image) => (image.on === "captions" && image.row ? tagRoom(captionHalf(captionSize), image.height) : 0)));
+  const placed = !captions ? null : captions.y !== undefined ? captions.y * LAYOUT_HEIGHT : auto === null ? null : captionsClearOfKills(auto, captionSize, boxes, over);
+  // Under the killfeed and the words, which stay still and readable.
+  const hits = (spec.visuals ?? []).flatMap((visual) => killHitNode(visual) ?? []);
+  if (hits.length) children.push(killHitRow(hits));
   if (spec.kills?.length) {
     const motion = spec.killMotion ?? { animation: "fade", vibrate: false, shine: false };
     spec.kills.forEach((kill, i) => children.push(killNode(kill, boxes[i]!, i + 1, motion)));
@@ -499,22 +519,31 @@ export function buildPost(spec: PostSpec): PostNode {
       ...(captions.fill ? { fill: captions.fill } : {}),
       ...(captions.words ? { words: Math.round(captions.words) } : {}),
     };
+    const shaking = captions.shake ? [captionShake()] : [];
     children.push(
-      node("captions", {
-        ...look,
-        ...(spec.captionsSrc ? { src: spec.captionsSrc } : {}),
-        ...(placed !== null ? { verticalAlign: "center", offsetY: Math.round(placed - LAYOUT_HEIGHT / 2) } : {}),
-      }),
+      node(
+        "captions",
+        {
+          ...look,
+          ...(spec.captionsSrc ? { src: spec.captionsSrc } : {}),
+          ...(placed !== null ? { verticalAlign: "center", offsetY: Math.round(placed - LAYOUT_HEIGHT / 2) } : {}),
+        },
+        shaking,
+      ),
     );
-    for (const entry of moved) children.push(node("captions", { ...look, src: entry.src, verticalAlign: "center", offsetY: Math.round(entry.y * LAYOUT_HEIGHT - LAYOUT_HEIGHT / 2) }));
+    for (const entry of moved) children.push(node("captions", { ...look, src: entry.src, verticalAlign: "center", offsetY: Math.round(entry.y * LAYOUT_HEIGHT - LAYOUT_HEIGHT / 2) }, shaking));
   }
+  const rows = new Map<string, PostNode[]>();
   for (const image of spec.images ?? []) {
     if (image.on !== "captions" || image.end <= image.start) continue;
     // A picture beside a caption moved on its own goes with it.
     const own = moved.find((entry) => entry.starts.some((start) => start >= image.start && start < image.end));
-    const box = captionImageBox(captions ? (own ? own.y * LAYOUT_HEIGHT : placed) : null, image);
-    children.push(image.moving ? movingNode(image, image.moving, box, image.start, image.end, pictureMotionNodes(image)) : imageNode(t("Picture"), image, box, image.start, image.end, pictureMotionNodes(image)));
+    const box = captionImageBox(captions ? (own ? own.y * LAYOUT_HEIGHT : placed) : null, image, captionHalf(captionSize));
+    const shown = image.moving ? movingNode(image, image.moving, box, image.start, image.end, pictureMotionNodes(image)) : imageNode(image.row ?? t("Picture"), image, box, image.start, image.end, pictureMotionNodes(image));
+    if (image.row) rows.set(image.row, [...(rows.get(image.row) ?? []), shown]);
+    else children.push(shown);
   }
+  for (const [name, pictures] of rows) children.push(node("sequence", { name }, pictures));
   if (hookShown && length > 1 && hookSeconds > 0) {
     const shown = { ...hookShown, text: hookShown.text.trim(), seconds: hookSeconds };
     const pictures = (spec.images ?? []).filter((image) => image.on === "hook").slice(0, HOOK_PICTURES);
@@ -553,6 +582,9 @@ export function buildPost(spec: PostSpec): PostNode {
   );
 }
 
+/** A 180° shutter. */
+const SHUTTER = 0.5;
+
 const keyNodes = (property: string, keys: EffectKey[]) =>
   node(
     "keyframeTrack",
@@ -577,7 +609,7 @@ function visualNodes(visuals: PostVisual[]): PostNode[] {
       flashes.push(node("rect", { name, x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, start, end, fill: "#FFFFFF", opacity: 0 }, [keyNodes("opacity", tracks.flash)]));
       continue;
     }
-    if (tracks.veil) continue;
+    if (tracks.veil || tracks.hit) continue;
     layers.push(
       node("adjustmentLayer", { name, start, end, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, ...(tracks.scale !== undefined ? { scale: tracks.scale } : {}) }, [
         ...Object.entries(tracks.moves).map(([property, keys]) => keyNodes(property, keys)),
@@ -589,8 +621,28 @@ function visualNodes(visuals: PostVisual[]): PostNode[] {
   return [...layers, ...flashes];
 }
 
+/** The kills' zooms and glows share a row of the timeline. */
+export const killHitRow = (hits: PostNode[], name = t("Kill zoom and glow")): PostNode => node("sequence", { name }, hits);
+
+/** A kill's zoom and glow, on everything under it; null for any other effect. `frame`: the frame's size against the usual one. */
+export function killHitNode({ kind, strength, start, end }: PostVisual, frame = 1): PostNode | null {
+  const seconds = Math.round((end - start) * 1000) / 1000;
+  const hit = seconds > 0 ? visualTracks(kind, strength, seconds).hit : undefined;
+  if (!hit) return null;
+  const { light, soft, bloom, scale } = hit;
+  const px = (keys: EffectKey[]) => keyNodes("value", keys.map((key) => ({ ...key, value: key.value * frame })));
+  return node("adjustmentLayer", { name: EDITOR_EFFECT_NAMES[kind as keyof typeof EDITOR_EFFECT_NAMES], scope: "all", start, end, width: LAYOUT_WIDTH * frame, height: LAYOUT_HEIGHT * frame }, [
+    ...(scale ? [keyNodes("scale", scale)] : []),
+    node("effect", { type: "brightness", value: light[0]!.value }, [keyNodes("value", light)]),
+    node("effect", { type: "blur", value: 0 }, [px(soft)]),
+    node("effect", { type: "glow", value: 0 }, [px(bloom)]),
+    // Shut once it's there: held open, it would blur the footage itself.
+    ...(scale ? [node("effect", { type: "motionBlur", value: SHUTTER }, [keyNodes("value", [{ time: 0, value: SHUTTER }, { time: scale[1]!.time, value: SHUTTER }, { time: Math.round((scale[1]!.time + 1 / 30) * 1000) / 1000, value: 0 }])])] : []),
+  ]);
+}
+
 /** Each kill flash as a white box over `slot`, or the whole frame without one. */
-function veilNodes(visuals: PostVisual[], slot: Slot | null): PostNode[] {
+export function veilNodes(visuals: PostVisual[], slot: Slot | null): PostNode[] {
   const box = slot ? { x: Math.round(slot.box.x), y: Math.round(slot.box.y), width: Math.round(slot.box.width), height: Math.round(slot.box.height) } : { x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT };
   return visuals.flatMap((visual) => {
     const start = Math.round(visual.start * 1000) / 1000;
@@ -708,7 +760,12 @@ export function killfeedBoxes(
   const game = slot?.box ?? { x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT };
   const timer = slot && frame ? underTimer(slot, frame) : null;
   const middle = timer?.x ?? game.x + game.width / 2;
-  const top = Math.max(KILL_TOP, timer ? Math.round(timer.y) : game.y + KILL_MARGIN);
+  const first = Math.max(KILL_TOP, timer ? Math.round(timer.y) : game.y + KILL_MARGIN);
+  // A facecam lying on the gameplay keeps its face clear.
+  const reach = (killHeight * widest) / KILL_HEIGHT / 2;
+  const cams = slots.filter(({ crop, box }) => (crop === "facecam" || crop === "facecam2") && box.y < first + killHeight && box.y + box.height > first && box.x < middle + reach && box.x + box.width > middle - reach);
+  const foot = Math.max(0, ...cams.map(({ box }) => box.y + box.height));
+  const top = foot && foot < game.y + game.height / 2 ? foot + KILL_MARGIN : first;
   const step = killHeight + KILL_GAP;
   const rowY = (row: number) => top + row * step;
   return stacked(kills, (row) => Math.round(rowY(row)), (i) => {
@@ -730,12 +787,13 @@ export function hookSecondsBeside(slots: Slot[], hook: PostHook, boxes: KillBox[
 
 /**
  * Where captions placed by Auto go so the kills never cover them: unchanged when no kill reaches them, under the
- * deepest kill when the feed starts above them, else over its top. `middle` and `size` (half their height) in layout px.
+ * deepest kill when the feed starts above them, else over its top. `middle` and `size` (half their height) in layout px, as is
+ * `over`, what they take above their middle with a name tag on top.
  */
-export function captionsClearOfKills(middle: number, size: number, boxes: Box[]): number {
-  if (!boxes.some((box) => box.y < middle + size + KILL_GAP && box.y + box.height > middle - size - KILL_GAP)) return middle;
+export function captionsClearOfKills(middle: number, size: number, boxes: Box[], over = size): number {
+  if (!boxes.some((box) => box.y < middle + size + KILL_GAP && box.y + box.height > middle - over - KILL_GAP)) return middle;
   const top = Math.min(...boxes.map((box) => box.y));
-  if (top < middle) return Math.round(Math.min(SAFE_BOTTOM - size, Math.max(...boxes.map((box) => box.y + box.height)) + KILL_MARGIN + size));
+  if (top < middle) return Math.round(Math.min(SAFE_BOTTOM - size, Math.max(...boxes.map((box) => box.y + box.height)) + KILL_MARGIN + over));
   return Math.round(top - KILL_MARGIN - size);
 }
 
@@ -776,10 +834,10 @@ function placedBoxes(x: number, y: number, kills: { width: number; height: numbe
 }
 
 /** Half the hook's height at two lines, its box included. */
-function hookHalf(hook: PostHook): number {
+export function hookHalf(hook: PostHook): number {
   const look = getTextLook(hook.look) ?? getTextLook("hook")!;
   const size = (hook.size ?? HOOK_SIZE) * look.size;
-  return (look.leading ? look.leading * 1.2 : 1.05) * size + (look.box ? 0.16 * size : 0);
+  return (look.leading ?? 1.05) * 1.2 * size + (look.box ? 0.16 * size : 0);
 }
 
 /** How far down the hook's words reach, at two lines. */
@@ -825,7 +883,7 @@ export function hookPlace(slots: Slot[], hook: PostHook): number {
 }
 
 /** As the editor places a kill: the picture and its shine, its way in and out, then the vibrate riding on them. */
-function killNode(kill: PostKill, box: KillBox, n: number, motion: PostKillMotion): PostNode {
+export function killNode(kill: PostKill, box: KillBox, n: number, motion: PostKillMotion): PostNode {
   return node(
     "rect",
     { name: `${t("Killfeed")} ${n}`, keepAspectRatio: true, x: box.x, y: box.y, width: box.width, height: box.height, start: box.start, end: box.end },
@@ -866,7 +924,7 @@ export function captionsPlace(slots: Slot[], hook: PostHook | null = null): numb
 const HOOK_CLEARANCE = 150;
 
 /** Where the captions' middle goes: on the seam with a facecam band or between two people, just under a game band, or low on a full frame; clear of the hook and of boxes floating over the game. */
-function captionsAt(slots: Slot[], hook: PostHook | null = null): number | null {
+export function captionsAt(slots: Slot[], hook: PostHook | null = null): number | null {
   let at = layoutCaptionsAt(slots);
   if (at === null) return null;
   // Off the seam when the killfeed hangs from it.
@@ -893,7 +951,9 @@ function layoutCaptionsAt(slots: Slot[]): number | null {
   const shown = slots.filter((slot) => !slot.blur);
   const main = shown.find((slot) => slot.crop === "gameplay") ?? shown[0];
   if (!main) return null;
-  const { y, height } = main.box;
+  const { y, width, height } = main.box;
+  // A wide video has nothing of an app's over its foot.
+  if (width > LAYOUT_WIDTH) return Math.round(LAYOUT_HEIGHT * 0.86);
   if (height >= LAYOUT_HEIGHT - 40) return Math.round(LAYOUT_HEIGHT * 0.72);
   const band = (edge: (box: Box) => number, at: number) => slots.some((slot) => slot.crop.startsWith("facecam") && !slot.float && Math.abs(edge(slot.box) - at) < 2);
   if (band((box) => box.y + box.height, y)) return y;
@@ -965,6 +1025,14 @@ function lookText(name: string, text: string, look: TextLook, size: number, fill
   };
 }
 
+/** Where the accent is in the words, as whole words; null once they were changed to go without it, or on a look whose colours it would fight. */
+export function hookAccentRange(look: TextLook, { text, accent }: Pick<PostHook, "text" | "accent">): { start: number; end: number } | null {
+  if (!accent?.text || look.box || typeof look.fill !== "string") return null;
+  const start = text.indexOf(accent.text);
+  const end = start + accent.text.length;
+  return start < 0 || /\S/.test(text.charAt(start - 1) + text.charAt(end)) ? null : { start, end };
+}
+
 /** The hook in its look, its box wide enough for two lines. */
 export function hookText(hook: PostHook): PostNode {
   const look = getTextLook(hook.look) ?? getTextLook("hook")!;
@@ -973,7 +1041,9 @@ export function hookText(hook: PostHook): PostNode {
   const middle = (hook.y ?? HOOK_Y) * LAYOUT_HEIGHT;
   const { fill, box } = hookColors(look, hook.fill);
   const placed = { x: 70, y: middle - height / 2, width: LAYOUT_WIDTH - 140, height, start: 0, end: Math.round(hook.seconds * 1000) / 1000, align: "center" };
-  return lookText(t("Hook"), hook.text, look, size, fill, box, placed, hookMotionNodes(hook.motion ?? "pop", hook));
+  const range = hookAccentRange(look, hook);
+  const accent = range ? [node("textRange", { ...range, color: hook.accent!.color })] : [];
+  return lookText(t("Hook"), hook.text, look, size, fill, box, placed, [...accent, ...hookMotionNodes(hook.motion ?? "pop", hook)]);
 }
 
 /** Lines a text breaks into at `width` px, roughly: enough to size its box, never to lay it out. */
@@ -1004,6 +1074,7 @@ function placedText(text: PostText): PostNode {
 
 /** How the hook, or its picture, comes in and goes. */
 function hookMotionNodes(motion: HookMotion, hook: PostHook, picture = false): PostNode[] {
+  if (motion === "none") return [];
   if (motion === "drop") {
     return [
       ...Object.entries(dropKeys(hook.seconds)).map(([property, keys]) =>
@@ -1035,7 +1106,7 @@ export type PictureMotion = { x: number | null; y: number | null; in: PictureIn;
  * A picture on the post: riding the hook, or up over the captions from `start` to `end`.
  * A caption's picture comes already styled, at its size in px on the 1080-wide frame.
  */
-export type PostImage = { src: string; width: number; height: number } & ({ on: "hook" } | ({ on: "captions"; start: number; end: number; moving?: PostMoving } & PictureMotion) | PostTag);
+export type PostImage = { src: string; width: number; height: number } & ({ on: "hook" } | ({ on: "captions"; start: number; end: number; moving?: PostMoving; row?: string } & PictureMotion) | PostTag);
 
 /** A GIF, as numbered frames played at `frameRate`, or a video, from its start; `muted` leaves its sound out. */
 export type PostMoving = { frameRate?: number; muted?: boolean };
@@ -1049,6 +1120,12 @@ const HOOK_IMAGE_SIZES = [300, 260, 220];
 export const HOOK_PICTURES = HOOK_IMAGE_SIZES.length;
 const HOOK_ROW_WIDTH = LAYOUT_WIDTH - 160;
 const IMAGE_GAP = 24;
+/** A name tag belongs to the words under it. */
+const TAG_GAP = 6;
+/** Half the height of captions of this size over two lines, which is as tall as they're taken to be where that isn't known. */
+export const captionHalf = (size: number): number => Math.max(CAPTION_HALF, Math.round(size * 1.05));
+/** From the captions' middle to the top of a name tag over them. */
+export const tagRoom = (half: number, height: number): number => half + TAG_GAP + height;
 export const IMAGE_POP_SECONDS = 0.35;
 export const IMAGE_OUT_SECONDS = 0.25;
 /** One cycle of each loop, in seconds. */
@@ -1086,13 +1163,14 @@ export function hookImageBoxes(slots: Slot[], hook: PostHook, images: { width: n
 
 /**
  * A caption's picture, at its own size: where it was put, else centred just above the captions,
- * under them when they sit high, or mid-frame without captions.
+ * under them when they sit high, or mid-frame without captions. A name tag (one with a `row`) sits closer, over captions
+ * whose half is `half`.
  */
-export function captionImageBox(captionsMiddle: number | null, image: { width: number; height: number; x: number | null; y: number | null }): Box {
+export function captionImageBox(captionsMiddle: number | null, image: { width: number; height: number; x: number | null; y: number | null; row?: string }, half = CAPTION_HALF): Box {
   const { width, height } = image;
   const at = captionsMiddle ?? LAYOUT_HEIGHT / 2;
-  const above = at - CAPTION_HALF - IMAGE_GAP - height;
-  const top = image.y !== null ? image.y * LAYOUT_HEIGHT - height / 2 : above >= SAFE_TOP ? above : at + CAPTION_HALF + IMAGE_GAP;
+  const above = at - (image.row ? tagRoom(half, height) : CAPTION_HALF + IMAGE_GAP + height);
+  const top = image.y !== null ? image.y * LAYOUT_HEIGHT - height / 2 : above >= SAFE_TOP ? above : at + (image.row ? half + TAG_GAP : CAPTION_HALF + IMAGE_GAP);
   const left = image.x !== null ? image.x * LAYOUT_WIDTH - width / 2 : (LAYOUT_WIDTH - width) / 2;
   return { x: Math.round(left), y: Math.round(top), width, height };
 }
@@ -1113,7 +1191,7 @@ export function pictureMotionNodes(motion: Pick<PictureMotion, "in" | "out" | "l
   ];
 }
 
-function imageNode(name: string, image: PostImage, box: Box, start: number, end: number, motion: PostNode[]): PostNode {
+export function imageNode(name: string, image: PostImage, box: Box, start: number, end: number, motion: PostNode[]): PostNode {
   return node("rect", { name, keepAspectRatio: true, ...box, start, end }, [node("imagePaint", { src: image.src, objectFit: "contain" }), ...motion]);
 }
 

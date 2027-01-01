@@ -18,6 +18,7 @@ import { ownStyleName } from "@/components/clips/own-style-editor";
 import { ownCaptionTemplate, useCaptionStyleChoice } from "@/components/sidebar-left/caption-styles";
 import { openTranscriptLine, useCaptionVideo } from "@/components/sidebar-left/captions-panel";
 import { EFFECT_GROUPS, effectLabel, pickEffect } from "@/components/sidebar-left/effects-panel";
+import { useShort } from "@/components/editor/live-short";
 import { useAssetActions, useProjectActions } from "@/components/sidebar-left/project-menu/file-menu";
 import { useCopyUserId } from "@/components/sidebar-left/project-menu/help-menu";
 import { KEYBIND_GROUPS } from "@/components/sidebar-left/project-menu/keybinds-dialog";
@@ -248,6 +249,7 @@ export function useSearchEntries(openKeybinds: () => void) {
   const quality = usePreviewQuality();
   const alwaysShowNames = useAlwaysShowNames();
   const project = useProjectActions();
+  const short = useShort();
   const files = useAssetActions();
   const { exportScene, exportCurrentFrame, exportTimeline } = useExport();
   const { captions, caption, captionSelected, writeLines } = useCaptionVideo();
@@ -578,6 +580,8 @@ export function useSearchEntries(openKeybinds: () => void) {
       action(msg("Move to Trash"), () => void project.handleDeleteProject(), { place: file, also: "delete project remove" }),
       action(msg("New project"), () => void project.handleNewProject(), { place: file }),
       action(msg("Duplicate project"), () => void project.handleDuplicateProject(), { place: file, also: "copy" }),
+      action(msg("Auto-edit"), short.make, { place: file, also: "make short automatic finished vertical layout captions killfeed cuts one click tiktok reels" }),
+      ...(short.made() ? [action(msg("Undo auto-edit"), short.undo, { place: file, also: "original clip back restore" })] : []),
       ...(templatesOn ? [action(msg("Save as template"), inScene(() => saveAsTemplate(world)), { place: file, also: "look style preset reuse layout captions hook" })] : []),
       action(msg("Go to dashboard"), () => navigate(appRoute("projects")), { place: file, shortcut: formatKeys(["d", "mod", "shift"]), also: "exit leave close back home projects" }),
       action(msg("Hide panels"), layout.toggleUI, { label: layout.uiVisible() ? t("Hide panels") : t("Show panels"), place: views, also: "toggle ui full screen focus show" }),

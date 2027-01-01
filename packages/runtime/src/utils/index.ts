@@ -6,6 +6,7 @@ export * from './color';
 export * from './emoji';
 export * from './generating';
 export * from './grade';
+export { glowFilter } from './svg-filter';
 export * from './text';
 export * from './sort';
 export * from './stroke';

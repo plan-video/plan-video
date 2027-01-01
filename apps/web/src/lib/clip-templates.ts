@@ -33,9 +33,9 @@ export type ClipLook = {
   /** Where the layout's other boxes sit (game UI, second camera…), as shares of the source. */
   crops: Crops;
   captions: Omit<ClipEdit["captions"], "off" | "track" | "tracks">;
-  hook: Omit<ClipEdit["hook"], "text">;
+  hook: Omit<ClipEdit["hook"], "text" | "accent">;
   /** Where the kills were put and their size, when moved; left out, the clip keeps its own. */
-  killfeed: { names: KillNames; animation: KillfeedAnimation; vibrate: boolean; shine: boolean; flash?: boolean; x?: number | null; y?: number | null; size?: number };
+  killfeed: { names: KillNames; animation: KillfeedAnimation; vibrate: boolean; shine: boolean; flash?: boolean; glow?: boolean; x?: number | null; y?: number | null; size?: number };
   /** Saved before lines were, templates have none: they leave the clip's own. */
   lines?: ClipLines;
   /** The channel tag without its name, which is each clip's own; left out, the clip keeps its own. */
@@ -90,7 +90,7 @@ function otherCrops(layout: string, crops: Crops): Crops {
 export function lookOf(clip: ClipEdit): ClipLook {
   const layout = usesFacecam(clip.layout) ? clip.layout : null;
   const { off: _off, track: _track, tracks: _tracks, ...captions } = clip.captions;
-  const { text: _text, ...hook } = clip.hook;
+  const { text: _text, accent: _accent, ...hook } = clip.hook;
   // Set by "use on all"; otherwise the latest caption picture's own.
   const pictureStyle = clip.pictureStyle ?? clip.images?.findLast((image) => image.on === "captions" && image.style)?.style;
   return {
@@ -104,6 +104,7 @@ export function lookOf(clip: ClipEdit): ClipLook {
       vibrate: !!clip.killfeed?.vibrate,
       shine: !!clip.killfeed?.shine,
       flash: !!clip.killfeed?.flash,
+      ...(clip.killfeed?.glow ? { glow: true } : {}),
       ...(placedKills(clip) ? killPlace(clip) : {}),
     },
     ...(clip.lines ? { lines: { ...clip.lines } } : {}),
@@ -149,7 +150,7 @@ export function applyLook(clip: ClipEdit, look: ClipLook, anyLayout = false): Cl
 export function hasLook(clip: ClipEdit, look: ClipLook): boolean {
   const mine = lookOf(clip);
   const same = (a: ClipLook) =>
-    JSON.stringify([a.captions.on, a.captions.style, a.captions.size, a.captions.color ?? null, a.captions.words, a.captions.y, a.hook.look ?? "hook", a.hook.motion ?? "pop", a.hook.color ?? null, a.hook.size, a.hook.y, a.hook.seconds, a.captions.own ?? null, a.hook.own ?? null, a.captions.font ?? null, a.hook.font ?? null]);
+    JSON.stringify([a.captions.on, a.captions.style, a.captions.size, a.captions.color ?? null, a.captions.words, a.captions.y, a.hook.look ?? "hook", a.hook.motion ?? "pop", a.hook.color ?? null, a.hook.size, a.hook.y, a.hook.seconds, a.captions.own ?? null, a.hook.own ?? null, a.captions.font ?? null, a.hook.font ?? null, !!a.captions.shake]);
   const lines = (a: ClipLook) => JSON.stringify(a.lines && (a.lines.on ?? true) && a.lines.width > 0 ? [a.lines.width, a.lines.color, a.lines.opacity ?? 1, a.lines.places ?? "both"] : null);
   const tag = (a: ClipLook) => JSON.stringify(a.tag?.on ? a.tag : null);
   const json = (value: unknown) => JSON.stringify(value ?? null);
@@ -258,6 +259,7 @@ export function isClipLook(value: unknown): value is ClipLook {
     isColor(captions.color) &&
     isShare(captions.words) &&
     (captions.y === null || isShare(captions.y)) &&
+    (captions.shake === undefined || typeof captions.shake === "boolean") &&
     !!hook &&
     typeof hook.on === "boolean" &&
     isShare(hook.seconds) &&
@@ -267,7 +269,7 @@ export function isClipLook(value: unknown): value is ClipLook {
     (hook.own === undefined || isOwnStyle(hook.own)) &&
     isFont(hook.font) &&
     isColor(hook.color) &&
-    (hook.motion === undefined || (["drop", "pop", "slide", "words", "fade"] satisfies HookMotion[]).includes(hook.motion)) &&
+    (hook.motion === undefined || (["drop", "pop", "slide", "words", "fade", "none"] satisfies HookMotion[]).includes(hook.motion)) &&
     (hook.sounds === undefined || typeof hook.sounds === "boolean") &&
     (hook.volume === undefined || (isShare(hook.volume) && hook.volume >= 0 && hook.volume <= 1)) &&
     !!killfeed &&
@@ -276,6 +278,7 @@ export function isClipLook(value: unknown): value is ClipLook {
     typeof killfeed.vibrate === "boolean" &&
     typeof killfeed.shine === "boolean" &&
     (killfeed.flash === undefined || typeof killfeed.flash === "boolean") &&
+    (killfeed.glow === undefined || typeof killfeed.glow === "boolean") &&
     (killfeed.x === undefined || killfeed.x === null || (isShare(killfeed.x) && killfeed.x >= 0 && killfeed.x <= 1)) &&
     (killfeed.y === undefined || killfeed.y === null || (isShare(killfeed.y) && killfeed.y >= 0 && killfeed.y <= 1)) &&
     (killfeed.size === undefined || (isShare(killfeed.size) && killfeed.size >= KILL_SIZE.min && killfeed.size <= KILL_SIZE.max)) &&
@@ -526,7 +529,7 @@ export function applyStylePicks(clip: ClipEdit, picks: { captions?: string; titl
   const look = HOOK_LOOKS.find((entry) => entry.look === title)?.look;
   if (title === "none") clip.hook.on = false;
   else if (ownTitle || look) {
-    const { own: _own, font: _font, ...rest } = clip.hook;
+    const { own: _own, font: _font, accent: _accent, ...rest } = clip.hook;
     clip.hook = { ...rest, on: true, ...(ownTitle ? { own: structuredClone(ownTitle) } : { look }) };
   }
   return clip;

@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Show, onCleanup, type JSX } from "solid-js";
+import ZapIcon from "lucide-solid/icons/zap";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,8 @@ export function ClipCard(props: {
   onPeek(): void;
   /** Left out, the clip can only be watched. */
   onEdit?(): void;
+  /** Makes it a finished short in one go. Left out once it is one. */
+  onShort?(): void;
   /** With onEdit: saves it as the stream showed it. */
   onDownload?(): void;
   downloading?: boolean;
@@ -180,14 +183,20 @@ export function ClipCard(props: {
                   </div>
                 </Show>
                 <Show when={props.onEdit}>
-                  <div class="flex gap-1.5">
+                  <div class="flex flex-wrap gap-1.5">
+                    <Show when={props.onShort}>
+                      <Button class="h-7 w-full gap-1.5 px-2 text-[11px]! pointer-coarse:h-9" aria-label={t("Auto-edit {title}", { title: props.title })} title={t("Edits the whole video for you: layout, hook, captions, killfeed and cuts")} onClick={() => props.onShort?.()}>
+                        <ZapIcon class="size-3.5 fill-current" stroke-width={2} />
+                        {t("Auto-edit")}
+                      </Button>
+                    </Show>
                     <Button class="h-7 min-w-0 flex-1 gap-1.5 px-2 text-[11px]! pointer-coarse:h-9" variant="secondary" disabled={props.downloading} aria-label={t("Download {title}", { title: props.title })} onClick={() => props.onDownload?.()}>
                       <Show when={props.downloading}>
                         <Icon name="spinner-loader" class="size-3.5 animate-spin" />
                       </Show>
                       {t("Download")}
                     </Button>
-                    <Button class="h-7 min-w-0 flex-1 px-2 text-[11px]! pointer-coarse:h-9" aria-label={t("Edit {title}", { title: props.title })} onClick={() => props.onEdit?.()}>
+                    <Button class="h-7 min-w-0 flex-1 px-2 text-[11px]! pointer-coarse:h-9" variant={props.onShort ? "secondary" : undefined} aria-label={t("Edit {title}", { title: props.title })} onClick={() => props.onEdit?.()}>
                       {t("Edit")}
                     </Button>
                   </div>

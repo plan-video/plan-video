@@ -123,6 +123,7 @@ export enum AnimationType {
   FLICKER,
   BREATHE,
   VIBRATE,
+  JITTER,
 }
 
 export enum AnimationPhase {
