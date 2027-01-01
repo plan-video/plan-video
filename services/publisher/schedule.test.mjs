@@ -146,6 +146,9 @@ test("a YouTube video that uploads ahead is planned before its time, never befor
   assert.deepEqual(runsBetween(post, "UTC", plannedAt - 1, plannedAt), [{ occurrence: "once", dueAt: slot }]);
   assert.deepEqual(runsBetween(post, "UTC", plannedAt, slot), []);
   assert.equal(nextRunAfter(post, "UTC", at("2026-12-17T12:00:00Z")), plannedAt);
+  // YouTube can't hold an unlisted video back: it's there for anyone with the link as soon as it's up.
+  assert.deepEqual(runsBetween({ ...post, youtube: { privacy: "unlisted" } }, "UTC", slot - 1, slot), [{ occurrence: "once", dueAt: slot }]);
+  assert.deepEqual(runsBetween({ ...post, youtube: { privacy: "private" } }, "UTC", plannedAt - 1, plannedAt), [{ occurrence: "once", dueAt: slot }]);
   // Timed less than the lead before its slot: planned as soon as it was timed.
   const soon = { ...post, sendFrom: "2026-12-18T04:00:00Z" };
   assert.deepEqual(runsBetween(soon, "UTC", at("2026-12-18T03:59:59Z"), at("2026-12-18T04:00:00Z")), [{ occurrence: "once", dueAt: slot }]);

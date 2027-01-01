@@ -91,8 +91,8 @@ export function dayAt(time, zone) {
 /** Long enough for a stream's whole recording to reach YouTube before its time (VOD Studio's posts). */
 export const UPLOAD_AHEAD_MS = 6 * 3_600_000;
 
-/** A one-off post to YouTube alone can upload ahead, private until YouTube itself makes it public at its time. */
-export const uploadsAhead = (post) => post?.uploadAhead === true && !post.recurrence && Array.isArray(post.platforms) && post.platforms.length === 1 && post.platforms[0] === "youtube";
+/** A one-off post to YouTube alone can upload ahead, private until YouTube itself makes it public at its time. An unlisted one can't be held back like that. */
+export const uploadsAhead = (post) => post?.uploadAhead === true && !post.recurrence && Array.isArray(post.platforms) && post.platforms.length === 1 && post.platforms[0] === "youtube" && post.youtube?.privacy !== "unlisted";
 
 /** When a run due at `dueAt` is planned: its time, or ahead of it but never before the post was given that time. */
 export function plannedAt(post, dueAt) {
