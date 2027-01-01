@@ -85,17 +85,25 @@ for (const keys of priceKeys()) {
   for (const price of found.data) existingPrices.set(price.lookup_key, price);
 }
 
+/** Software as a service. Stripe's Managed Payments won't sell a product without a tax code. */
+const TAX_CODE = "txcd_10103000";
+
 /** Makes what's missing of a product and its two prices, and returns their ids. */
 async function setUp(spec) {
   const about = { app: "planvideo", ...spec.about };
   const same = (item) => ["app", "plan", "streams", "addon"].every((field) => (item.metadata?.[field] ?? "") === (about[field] ?? ""));
   let product = products.find(same);
   if (!product) {
-    product = await stripe("POST", "/products", { name: `plan.video ${spec.name}`, description: spec.description, metadata: about });
+    product = await stripe("POST", "/products", { name: `plan.video ${spec.name}`, description: spec.description, tax_code: TAX_CODE, metadata: about });
     console.log(`  made product ${product.id} (${spec.name})`);
   } else if (spec.description && product.description !== spec.description) {
     product = await stripe("POST", `/products/${product.id}`, { description: spec.description });
     console.log(`  updated what ${product.id} (${spec.name}) says`);
+  }
+
+  if (!product.tax_code) {
+    product = await stripe("POST", `/products/${product.id}`, { tax_code: TAX_CODE });
+    console.log(`  gave ${product.id} (${spec.name}) a tax code`);
   }
 
   const ids = [];
