@@ -193,6 +193,8 @@ You can keep editing while it's on. Choose **Turn off** in the same menu to hide
 
 The preview always shows the whole video. To look closer, pinch on a trackpad, press <kbd>⌘</kbd> <kbd>+</kbd> and <kbd>⌘</kbd> <kbd>-</kbd>, or use **View** in the logo's menu, then scroll to move around. <kbd>⌘</kbd> <kbd>1</kbd> shows all of it again. A layer you drag past the edge of the video stays in it, and the part outside isn't shown. An older project with several scenes keeps a tab for each above the timeline, and the preview shows the one you have open.
 
+The preview plays in 1080p. If it stutters, pick 720p, 480p or 360p at the right above the timeline, or in the logo's menu under **View** → **Preview quality**; it stays that way for every project. This only changes what you watch: your export always comes out in the quality you pick there.
+
 For a quieter timeline, open **More options** above it and turn on **Hide pictures and waveforms**: each clip becomes a plain coloured bar with its name.
 
 Press <kbd>⌘</kbd> <kbd>Z</kbd> to undo, <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>Z</kbd> to redo, and <kbd>⌘</kbd> <kbd>B</kbd> to split at the playhead. The pieces of a split clip share a row: drag one in front of another and the others move along to make room. Drag a clip, or several selected ones, up or down to put them on another row; a line shows where they will land, and they keep their order and their times. The logo's menu lists every shortcut under **Keybinds**, and **Help** → **Take the tour** walks you through the editor. To move and resize the editor's sections, see [Editor layout](/docs/preferences#editor-layout).

@@ -35,8 +35,9 @@ import { Icon } from '@/components/ui/icon';
 import { Separator } from '@/components/ui/separator';
 import { SliderRow } from '@/components/ui/slider-row';
 import { HistoryButtons } from '@/components/canvas/toolbar';
+import { PlayMenu } from '@/components/clips/stream-player';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/components/ui/tooltip';
-import { mountTextInput } from '@/engine';
+import { getPreviewQualityOption, mountTextInput, PREVIEW_QUALITIES, setPreviewQuality, usePreviewQuality } from '@/engine';
 import { addAdjustmentLayer } from '@/engine/effects';
 import { deleteSelection } from '@/engine/input/shortcuts';
 import { addShape, addSolid } from '@/engine/solid';
@@ -64,6 +65,8 @@ export const HEIGHT_PRESETS = [
   { label: msg('Loose'), height: 116 },
 ];
 
+const QUALITIES = PREVIEW_QUALITIES.map((option) => option.value);
+
 const ZOOM_BUTTON_STEP = 0.08;
 
 export function TimelineBar() {
@@ -74,6 +77,7 @@ export function TimelineBar() {
   const { timelineMinimized, toggleTimeline, hiddenSections, hideSection, showSection } = useLayout();
 
   const layers = createMemo(() => index().layers);
+  const quality = usePreviewQuality();
   const zoom = useDerived(() => timeline.getZoom());
 
   const commonHeight = useDerived(() => {
@@ -166,6 +170,14 @@ export function TimelineBar() {
         </div>
 
         <div class="flex shrink-0 items-center gap-0.5">
+          <PlayMenu
+            label={t("Preview quality")}
+            options={QUALITIES}
+            value={quality()}
+            name={(value) => getPreviewQualityOption(value).label}
+            onChange={(value) => setPreviewQuality(world, value)}
+            class="text-xs text-foreground @max-xl:hidden"
+          />
           <DropdownMenu>
             <Tooltip placement="top">
               <TooltipTrigger<typeof DropdownMenuTrigger>

@@ -98,7 +98,7 @@ export function ViewMenu() {
                     <div class="invisible" classList={{ visible: quality() === option.value }}>
                       <Icon name="confirm-check" class="text-foreground" />
                     </div>
-                    <span class="mx-1">{t(option.label)}</span>
+                    <span class="mx-1">{option.label}</span>
                     <Show when={option.shortcut}>
                       <DropdownMenuShortcut>{option.shortcut}</DropdownMenuShortcut>
                     </Show>

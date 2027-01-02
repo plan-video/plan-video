@@ -47,10 +47,8 @@ const DISPLAY_TOLERANCE_FRAMES = 4;
 
 const CACHE_PIXEL_BUDGET = 768 * 432 * 81; // 81 tiles at 768x432
 
-/**
- * Per-tile pixel cap (~720p) — enough detail for a full-quality preview canvas.
- */
-const MAX_TILE_PIXELS = 1280 * 720;
+/** Per-tile pixel cap at the highest preview quality, which people see as "1080p". */
+const MAX_TILE_PIXELS = 1920 * 1080;
 
 /**
  * Two seeks arriving closer together than this are treated as one continuous drag.

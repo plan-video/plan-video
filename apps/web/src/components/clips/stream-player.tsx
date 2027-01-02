@@ -391,10 +391,10 @@ export function StreamScreen(props: { video: StreamVideo; player: StreamPlayer; 
 }
 
 /** What the stream plays at, and the menu to change it. */
-export function PlayMenu<T extends number>(props: { label: string; options: readonly T[]; value: number; name(option: number): string; onChange(option: T): void }) {
+export function PlayMenu<T extends number>(props: { label: string; options: readonly T[]; value: number; name(option: number): string; onChange(option: T): void; class?: string }) {
   return (
     <DropdownMenu placement="bottom-start">
-      <DropdownMenuTrigger as="button" type="button" aria-label={`${props.label}: ${props.name(props.value)}`} title={props.label} class="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-muted-foreground tabular-nums outline-none hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground">
+      <DropdownMenuTrigger as="button" type="button" aria-label={`${props.label}: ${props.name(props.value)}`} title={props.label} class={cx("flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-muted-foreground tabular-nums outline-none hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground", props.class)}>
         {props.name(props.value)}
         <Icon name="chevron-down" class="size-3" />
       </DropdownMenuTrigger>

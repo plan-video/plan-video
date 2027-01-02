@@ -155,7 +155,7 @@ export function ZoomMenu(props: { placement?: "bottom-end" | "top-end" }) {
                   <Show when={quality() === option.value}>
                     <Icon name="confirm-check" class="absolute left-1 text-foreground" />
                   </Show>
-                  {t(option.label)}
+                  {option.label}
                   <Show when={option.shortcut}>
                     <DropdownMenuShortcut>{option.shortcut}</DropdownMenuShortcut>
                   </Show>

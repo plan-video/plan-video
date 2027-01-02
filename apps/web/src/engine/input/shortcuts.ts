@@ -433,7 +433,7 @@ const ACTIONS: Record<KeyCommand, (world: World) => void> = {
 	zoomFit: zoomToFit,
 	zoomSelection: zoomToSelection,
 	previewFull: previewAt(1),
-	previewHalf: previewAt(0.5),
+	previewHalf: previewAt(480 / 1080),
 	moveTool: selectTool(ToolType.MOVE),
 	textTool: selectTool(ToolType.TEXT),
 	rectTool: selectTool(ToolType.RECT),
