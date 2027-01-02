@@ -76,6 +76,8 @@ type StepId = "layout" | "watch" | "cuts" | "hook" | "kills" | "teammates" | "ca
 /** `share`: how much of it is done. */
 type Step = { id: StepId; state: "next" | "now" | "done"; share: number };
 
+// Entrances wait for `onMount`: started in a `ref`, before the element is on the page, they never leave their first, invisible frame.
+
 /** On the cursor, for what it puts in or takes out. */
 const STEPS: Partial<Record<StepId, string>> = {
   layout: msg("Layout"),
@@ -569,12 +571,12 @@ export function LiveShort() {
           <div class="fixed inset-0 z-40 cursor-default touch-none select-none transition-opacity" classList={{ "pointer-events-none opacity-0": leaving() }} style={{ "transition-duration": `${LEAVES_MS}ms` }}>
             <Show when={bar()}>
               {(rect) => (
-                <div class="absolute flex items-center gap-4 bg-background pr-2 pl-3 text-xs" style={{ left: `${rect().left}px`, top: `${rect().top}px`, width: `${rect().width}px`, height: `${rect().height}px` }} ref={(strip) => playEnter(strip, 0)}>
+                <div class="absolute flex items-center gap-4 bg-background pr-2 pl-4 text-xs" style={{ left: `${rect().left}px`, top: `${rect().top}px`, width: `${rect().width}px`, height: `${rect().height}px` }} ref={(strip) => onMount(() => playEnter(strip, 0))}>
                   {/* As wide as the longest of them, so the track keeps still. */}
-                  <span class="grid shrink-0 items-center text-[13px] font-medium text-foreground" aria-hidden="true">
+                  <span class="grid shrink-0 items-center text-foreground" aria-hidden="true">
                     <For each={steps}>{(step) => <span class="invisible col-start-1 row-start-1">{t(SAYS[step.id])}</span>}</For>
                     <Show when={doing()?.id ?? steps.findLast((step) => step.state === "done")?.id} keyed>
-                      {(id) => <span class="col-start-1 row-start-1" ref={(words) => playEnter(words, 5, { ms: 200 })}>{t(SAYS[id])}</span>}
+                      {(id) => <span class="col-start-1 row-start-1" ref={(words) => onMount(() => playEnter(words, 5, { ms: 200 }))}>{t(SAYS[id])}</span>}
                     </Show>
                   </span>
                   <span class="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
@@ -610,7 +612,7 @@ export function LiveShort() {
                         alt=""
                         class="absolute max-w-none drop-shadow-lg"
                         style={{ width: `${picture.width}px`, height: `${picture.height}px`, left: `${-picture.width / 2}px`, top: `${-picture.height / 2}px` }}
-                        ref={(image) => image.animate([{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1 }], { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" })}
+                        ref={(image) => onMount(() => image.animate([{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1 }], { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" }))}
                       />
                     )}
                   </Show>
