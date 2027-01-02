@@ -358,7 +358,7 @@ export function AutoPublishSettings() {
           }
         />
         <Show when={usable()}>
-          <ul class="-mx-2 flex flex-col">
+          <ul class="flex flex-col gap-1.5">
             {/* By place, as a saved setting makes the channel anew, which would close the window open on it. */}
             <Index each={vods.channels()}>{(channel) => <StreamerRow channel={channel()} />}</Index>
           </ul>
@@ -371,24 +371,27 @@ export function AutoPublishSettings() {
 function StreamerRow(props: { channel: VodChannel }) {
   const [open, setOpen] = createSignal(false);
   return (
-    <li class="relative flex items-center gap-3 rounded-lg p-2 has-[[data-settings]:hover]:bg-(--plane-layer-transparent-hover)">
+    <li class="@container rounded-lg bg-(--plane-layer-transparent-hover)">
       <AutoPublishWindow channel={props.channel} open={open()} onClose={() => setOpen(false)} />
-      <ChannelPicture channel={props.channel} class="size-9 shrink-0" />
-      <div class="min-w-0 flex-1">
-        <p class="truncate text-[14px] leading-5 text-foreground">{channelName(props.channel)}</p>
+      <div class="flex h-16 items-center gap-3 pr-4 pl-3">
+        <ChannelPicture channel={props.channel} class="size-10 shrink-0" />
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-[14px] leading-5 font-medium text-foreground">{channelName(props.channel)}</p>
+          <Show when={props.channel.publish}>
+            <p class="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-4.5 text-(--plane-text-secondary)">
+              <Show when={accountOf(props.channel)}>
+                <YouTubeBare class="h-2.5 w-auto" />
+              </Show>
+              <span class={cx("truncate", !accountOf(props.channel) && "text-destructive")}>{accountText(props.channel)}</span>
+            </p>
+          </Show>
+        </div>
         <Show when={props.channel.publish}>
-          <p class="truncate text-xs leading-4 text-muted-foreground">
-            <span class={cx(!accountOf(props.channel) && "text-destructive")}>{accountText(props.channel)}</span>
-            {` · ${howOf(props.channel)}`}
-          </p>
+          <span class="hidden min-w-0 truncate pr-1 text-[13px] leading-5 text-muted-foreground @xl:block">{howOf(props.channel)}</span>
+          <Button variant="secondary" class="shrink-0" aria-label={`${t("Settings")} · ${channelName(props.channel)}`} onClick={() => setOpen(true)}>
+            {t("Settings")}
+          </Button>
         </Show>
-      </div>
-      <Show when={props.channel.publish}>
-        <Button data-settings variant="ghost" class="shrink-0 text-muted-foreground after:absolute after:inset-0 after:rounded-lg" aria-label={`${t("Settings")} · ${channelName(props.channel)}`} onClick={() => setOpen(true)}>
-          {t("Settings")}
-        </Button>
-      </Show>
-      <div class="relative z-10 flex">
         <AutoPublishSwitch channel={props.channel} onTurnedOn={() => setOpen(true)} />
       </div>
     </li>
