@@ -5844,5 +5844,6 @@
   "Scheduled: “{title}”, {when}": "예약됨: “{title}”, {when}",
   "Some categories": "일부 카테고리",
   "Pick a channel": "채널 선택",
-  "Connect another": "다른 채널 연결"
+  "Connect another": "다른 채널 연결",
+  "Pick whose new streams go up on YouTube once they end, without you opening VOD Studio. Each one counts as one of your plan's streams.": "새 방송이 끝나면 VOD Studio를 열지 않아도 YouTube에 올릴 스트리머를 고르세요. 방송 하나마다 요금제의 방송 하나로 계산됩니다."
 }

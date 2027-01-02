@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, createMemo, createResource, createSignal } from "solid-js";
+import { For, Index, Match, Show, Switch, createMemo, createResource, createSignal } from "solid-js";
 
 import { YouTubeBare } from "@/components/brand/youtube-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
@@ -53,9 +53,11 @@ function AutoPublishSwitch(props: { channel: VodChannel; onTurnedOn?(): void }) 
 
 const accountOf = (channel: VodChannel) => connectionsFor("youtube").find((one) => one.id === channel.settings.account);
 
+const accountText = (channel: VodChannel) => (accountOf(channel) ? accountLabel(accountOf(channel)!) : t("Pick a channel"));
+
 /** Beside a streamer's name while their streams go to YouTube by themselves. Faded while there's no channel to send them to. */
 export function AutoPublishMark(props: { channel: VodChannel }) {
-  const label = () => `${t("Auto-publish")} · ${accountOf(props.channel) ? accountLabel(accountOf(props.channel)!) : t("Pick a channel")}`;
+  const label = () => `${t("Auto-publish")} · ${accountText(props.channel)}`;
   return (
     <Show when={props.channel.publish}>
       <span role="img" aria-label={label()} title={label()} class={cx("shrink-0", !accountOf(props.channel) && "opacity-70 brightness-200 grayscale")}>
@@ -101,6 +103,12 @@ const TIMES = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2
 const clock = (time: string) => new Intl.DateTimeFormat(intlLocale(), { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(Date.parse(`2000-01-01T${time}:00Z`));
 const hoursAfter = (hours: number) => t("{count, plural, one {# hour after it ends} other {# hours after it ends}}", { count: hours });
 const whenText = (rules: AutoRules | undefined) => (rules?.at ? t("At {time}", { time: clock(rules.at) }) : rules?.after ? hoursAfter(rules.after) : t("Right away"));
+
+/** "Public · Right away · Some categories" */
+function howOf({ publish, settings: { auto } }: VodChannel) {
+  const picky = !!auto?.except?.length || auto?.others === false;
+  return [t(PRIVACY.find((one) => one.value === publish)?.label ?? ""), whenText(auto), picky ? t("Some categories") : ""].filter(Boolean).join(" · ");
+}
 
 function When(props: { rules: AutoRules | undefined; onChange(patch: AutoRules): void }) {
   const value = () => (props.rules?.at ? "at" : String(props.rules?.after ?? 0));
@@ -148,8 +156,8 @@ const Label = (props: { text: string; children?: string }) => (
   </div>
 );
 
-/** What goes up, shown on the streamer's last stream, and where, how and when. `thumbnail`: with which one, too. */
-function AutoPublishRules(props: { channel: VodChannel; thumbnail?: boolean }) {
+/** What goes up, shown on the streamer's last stream, and where, how, when and with which thumbnail. */
+function AutoPublishRules(props: { channel: VodChannel }) {
   const vods = useVods();
   const connect = useConnect();
   const settings = () => settingsOf(props.channel);
@@ -254,12 +262,10 @@ function AutoPublishRules(props: { channel: VodChannel; thumbnail?: boolean }) {
             onChange={(shortest) => set({ shortest: shortest || undefined })}
           />
         </div>
-        <Show when={props.thumbnail}>
-          <div class="min-w-0 @md:col-span-2">
-            <Label text={t("Thumbnail")} />
-            <ThumbnailSelect channel={props.channel} />
-          </div>
-        </Show>
+        <div class="min-w-0 @md:col-span-2">
+          <Label text={t("Thumbnail")} />
+          <ThumbnailSelect channel={props.channel} />
+        </div>
       </div>
 
       <AutoPublishStatus channel={props.channel} />
@@ -332,39 +338,64 @@ const Dot = (props: { class: string }) => <span aria-hidden="true" class={cx("mt
 
 const EXPLAINS = () => t("Each new stream goes up on YouTube by itself, once it ends.");
 
-/** Settings → VOD Studio's Auto-publish. */
-export function AutoPublishSettings(props: { channel: VodChannel }) {
+/** Settings → VOD Studio's Auto-publish: everyone followed, whoever the rest of the page is about. */
+export function AutoPublishSettings() {
+  const vods = useVods();
   const connect = useConnect();
+  const usable = () => hasYouTube() || vods.channels().some((one) => one.publish);
   return (
     <DashboardTitledSection title={t("Auto-publish")}>
-      <DashboardSurfaceCard class="flex flex-col gap-5">
+      <DashboardSurfaceCard class="flex flex-col gap-4">
         <DashboardInfoActionRow
           title={t("Publish every new stream by itself")}
-          description={t("Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.")}
+          description={t("Pick whose new streams go up on YouTube once they end, without you opening VOD Studio. Each one counts as one of your plan's streams.")}
           action={
-            <Show
-              when={hasYouTube() || props.channel.publish}
-              fallback={
-                <Button variant="secondary" class="shrink-0" onClick={connect}>
-                  {t("Connect YouTube")}
-                </Button>
-              }
-            >
-              <div class="flex">
-                <AutoPublishSwitch channel={props.channel} />
-              </div>
+            <Show when={!usable()}>
+              <Button variant="secondary" class="shrink-0" onClick={connect}>
+                {t("Connect YouTube")}
+              </Button>
             </Show>
           }
         />
-        <Show when={props.channel.publish}>
-          <AutoPublishRules channel={props.channel} thumbnail />
+        <Show when={usable()}>
+          <ul class="-mx-2 flex flex-col">
+            {/* By place, as a saved setting makes the channel anew, which would close the window open on it. */}
+            <Index each={vods.channels()}>{(channel) => <StreamerRow channel={channel()} />}</Index>
+          </ul>
         </Show>
       </DashboardSurfaceCard>
     </DashboardTitledSection>
   );
 }
 
-/** The same in a window over VOD Studio, opened from the streamer's menu. */
+function StreamerRow(props: { channel: VodChannel }) {
+  const [open, setOpen] = createSignal(false);
+  return (
+    <li class="relative flex items-center gap-3 rounded-lg p-2 has-[[data-settings]:hover]:bg-(--plane-layer-transparent-hover)">
+      <AutoPublishWindow channel={props.channel} open={open()} onClose={() => setOpen(false)} />
+      <ChannelPicture channel={props.channel} class="size-9 shrink-0" />
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-[14px] leading-5 text-foreground">{channelName(props.channel)}</p>
+        <Show when={props.channel.publish}>
+          <p class="truncate text-xs leading-4 text-muted-foreground">
+            <span class={cx(!accountOf(props.channel) && "text-destructive")}>{accountText(props.channel)}</span>
+            {` · ${howOf(props.channel)}`}
+          </p>
+        </Show>
+      </div>
+      <Show when={props.channel.publish}>
+        <Button data-settings variant="ghost" class="shrink-0 text-muted-foreground after:absolute after:inset-0 after:rounded-lg" aria-label={`${t("Settings")} · ${channelName(props.channel)}`} onClick={() => setOpen(true)}>
+          {t("Settings")}
+        </Button>
+      </Show>
+      <div class="relative z-10 flex">
+        <AutoPublishSwitch channel={props.channel} onTurnedOn={() => setOpen(true)} />
+      </div>
+    </li>
+  );
+}
+
+/** One streamer's Auto-publish settings, in a window. */
 export function AutoPublishWindow(props: { channel: VodChannel; open: boolean; onClose(): void }) {
   return (
     <Dialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
@@ -394,9 +425,6 @@ export function AutoPublishWindow(props: { channel: VodChannel; open: boolean; o
 export function AutoPublishBox(props: { channel: VodChannel; onOpen(): void }) {
   const connect = useConnect();
   const account = () => accountOf(props.channel);
-  const rules = () => props.channel.settings.auto;
-  const picky = () => !!rules()?.except?.length || rules()?.others === false;
-  const how = () => [t(PRIVACY.find((one) => one.value === props.channel.publish)?.label ?? ""), whenText(rules()), picky() ? t("Some categories") : ""].filter(Boolean).join(" · ");
   return (
     <div class="mt-1.5 rounded-lg bg-(--plane-layer-transparent-hover) p-3">
       <div class="flex items-center justify-between gap-3">
@@ -416,8 +444,8 @@ export function AutoPublishBox(props: { channel: VodChannel; onOpen(): void }) {
         <button type="button" class="-mx-1.5 mt-1.5 -mb-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2.5 rounded-md p-1.5 text-left outline-none hover:bg-(--plane-layer-transparent-hover) focus-ring" onClick={() => props.onOpen()}>
           <YouTubeBare class="h-3.5 w-auto" />
           <span class="min-w-0 flex-1">
-            <span class={cx("block truncate text-[13px] leading-4.5", account() ? "text-foreground" : "text-destructive")}>{account() ? accountLabel(account()!) : t("Pick a channel")}</span>
-            <span class="block truncate text-xs leading-4 text-muted-foreground">{how()}</span>
+            <span class={cx("block truncate text-[13px] leading-4.5", account() ? "text-foreground" : "text-destructive")}>{accountText(props.channel)}</span>
+            <span class="block truncate text-xs leading-4 text-muted-foreground">{howOf(props.channel)}</span>
           </span>
           <PlaneIcon name="chevron-right" class="size-3.5 shrink-0 text-(--plane-text-placeholder)" />
         </button>

@@ -5844,5 +5844,6 @@
   "Scheduled: “{title}”, {when}": "Ingepland: “{title}”, {when}",
   "Some categories": "Sommige categorieën",
   "Pick a channel": "Kies een kanaal",
-  "Connect another": "Nog een koppelen"
+  "Connect another": "Nog een koppelen",
+  "Pick whose new streams go up on YouTube once they end, without you opening VOD Studio. Each one counts as one of your plan's streams.": "Kies van wie nieuwe streams na afloop op YouTube komen, zonder dat je VOD Studio opent. Elke stream telt als een van de streams van je abonnement."
 }

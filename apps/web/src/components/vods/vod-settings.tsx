@@ -173,7 +173,7 @@ function ChannelSettings() {
             </DashboardDividedStack>
           </DashboardSurfaceSection>
 
-          <Show when={vods.channel()}>{(channel) => <AutoPublishSettings channel={channel()} />}</Show>
+          <AutoPublishSettings />
         </div>
       </div>
     </>

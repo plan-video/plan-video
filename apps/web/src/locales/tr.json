@@ -5844,5 +5844,6 @@
   "Scheduled: “{title}”, {when}": "Planlandı: “{title}”, {when}",
   "Some categories": "Bazı kategoriler",
   "Pick a channel": "Kanal seç",
-  "Connect another": "Başka kanal bağla"
+  "Connect another": "Başka kanal bağla",
+  "Pick whose new streams go up on YouTube once they end, without you opening VOD Studio. Each one counts as one of your plan's streams.": "Kimin yeni yayınlarının bitince sen VOD Studio'yu açmadan YouTube'a yükleneceğini seç. Her biri planındaki yayınlardan biri sayılır."
 }

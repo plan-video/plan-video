@@ -25,14 +25,14 @@ On **Streams**, press a streamer under the box, then the arrow beside their name
 
 ## Publish every new stream by itself
 
-Turn on **Auto-publish** and each stream of that streamer that ends from then on goes to YouTube by itself, with no need to open VOD Studio. It's in **Settings → VOD Studio**, under **Auto-publish**, and in the streamer's menu on **Streams** (press them, then the arrow beside their name), under **Auto-scan**. A stream is split as **Split each stream** says, and each video gets the title and description from **Settings → VOD Studio**. Each streamer has their own settings. Turning it on from their menu opens them, and the line under the switch opens them again:
+Turn on **Auto-publish** and each stream of that streamer that ends from then on goes to YouTube by itself, with no need to open VOD Studio. Turn it on in **Settings → VOD Studio**, where **Auto-publish** lists everyone you follow, or in the streamer's menu on **Streams** (press them, then the arrow beside their name), under **Auto-scan**. A stream is split as **Split each stream** says, and each video gets the title and description from **Settings → VOD Studio**. Each streamer has their own settings. Turning it on opens them. To open them again, press the streamer in **Settings → VOD Studio**, or the line under the switch in their menu:
 
 - **What goes up**: the categories they stream. Everything goes up until you press one to leave it out. Press it again to put it back. **Others** is for anything they haven't streamed before. **Last stream** shows what would have gone up from it.
 - **YouTube channel**: where the videos go, including the ones you publish yourself. **Connect another**, at the bottom of the list, adds a channel.
 - **Goes up as**: **Public**, **Unlisted** or **Private**. **Unlisted** or **Private** lets you check a video on YouTube before you make it public there.
 - **When**: **Right away**, some hours after the stream ends, or **At a set time**, the next time it's that time once the stream has ended.
 - **Skip streams under**: leaves out short streams.
-- **Thumbnail**, in **Settings → VOD Studio**: one of your [thumbnail templates](#thumbnails), drawn for each video as New post draws it, or **YouTube's own**.
+- **Thumbnail**: one of your [thumbnail templates](#thumbnails), drawn for each video as New post draws it, or **YouTube's own**.
 
 Auto-publish also says what went up last, what's next, or what's stopping it. With **Right away**, a video goes up as soon as it's cut, usually within an hour of the stream ending. Turn the switch off to stop it.
 

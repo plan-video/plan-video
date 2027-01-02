@@ -5844,5 +5844,6 @@
   "Scheduled: “{title}”, {when}": "Zaplanowano: „{title}”, {when}",
   "Some categories": "Niektóre kategorie",
   "Pick a channel": "Wybierz kanał",
-  "Connect another": "Połącz kolejny"
+  "Connect another": "Połącz kolejny",
+  "Pick whose new streams go up on YouTube once they end, without you opening VOD Studio. Each one counts as one of your plan's streams.": "Wybierz, czyje nowe streamy trafiają na YouTube po zakończeniu, bez otwierania VOD Studio. Każdy liczy się jako jeden ze streamów w twoim planie."
 }
