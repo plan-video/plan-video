@@ -7,11 +7,12 @@ import { For, Index, Match, Show, Switch, createMemo, createResource, createSign
 
 import { YouTubeBare } from "@/components/brand/youtube-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
-import { DashboardInfoActionRow, DashboardSurfaceCard, DashboardTitledSection } from "@/components/dashboard/shared";
+import { DashboardDividedStack, DashboardInfoActionRow, DashboardSurfaceSection } from "@/components/dashboard/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch as Toggle, SwitchControl, SwitchInput, SwitchThumb } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from "@/components/ui/tooltip";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { accountLabel, connectionsFor } from "@/lib/social-connections";
@@ -344,8 +345,8 @@ export function AutoPublishSettings() {
   const connect = useConnect();
   const usable = () => hasYouTube() || vods.channels().some((one) => one.publish);
   return (
-    <DashboardTitledSection title={t("Auto-publish")}>
-      <DashboardSurfaceCard class="flex flex-col gap-4">
+    <DashboardSurfaceSection title={t("Auto-publish")}>
+      <DashboardDividedStack>
         <DashboardInfoActionRow
           title={t("Publish every new stream by itself")}
           description={t("Pick whose new streams go up on YouTube once they end, without you opening VOD Studio. Each one counts as one of your plan's streams.")}
@@ -357,44 +358,51 @@ export function AutoPublishSettings() {
             </Show>
           }
         />
-        <Show when={usable()}>
-          <ul class="flex flex-col gap-1.5">
-            {/* By place, as a saved setting makes the channel anew, which would close the window open on it. */}
-            <Index each={vods.channels()}>{(channel) => <StreamerRow channel={channel()} />}</Index>
-          </ul>
-        </Show>
-      </DashboardSurfaceCard>
-    </DashboardTitledSection>
+        {/* By place, as a saved setting makes the channel anew, which would close the window open on it. */}
+        <Index each={usable() ? vods.channels() : []}>{(channel) => <StreamerRow channel={channel()} />}</Index>
+      </DashboardDividedStack>
+    </DashboardSurfaceSection>
   );
 }
 
 function StreamerRow(props: { channel: VodChannel }) {
   const [open, setOpen] = createSignal(false);
   return (
-    <li class="@container rounded-lg bg-(--plane-layer-transparent-hover)">
+    <div class="flex items-center gap-3">
       <AutoPublishWindow channel={props.channel} open={open()} onClose={() => setOpen(false)} />
-      <div class="flex h-16 items-center gap-3 pr-4 pl-3">
-        <ChannelPicture channel={props.channel} class="size-10 shrink-0" />
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-[14px] leading-5 font-medium text-foreground">{channelName(props.channel)}</p>
-          <Show when={props.channel.publish}>
-            <p class="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-4.5 text-(--plane-text-secondary)">
-              <Show when={accountOf(props.channel)}>
-                <YouTubeBare class="h-2.5 w-auto" />
-              </Show>
-              <span class={cx("truncate", !accountOf(props.channel) && "text-destructive")}>{accountText(props.channel)}</span>
-            </p>
+      <ChannelPicture channel={props.channel} class="size-9 shrink-0" />
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-[14px] leading-5 text-foreground">{channelName(props.channel)}</p>
+        <p class="flex min-w-0 items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">
+          <Show when={props.channel.publish} fallback={t("Off")}>
+            <Show when={accountOf(props.channel)}>
+              <YouTubeBare class="h-2.5 w-auto" />
+            </Show>
+            <span class="truncate">
+              <span class={cx(!accountOf(props.channel) && "text-destructive")}>{accountText(props.channel)}</span>
+              {` · ${howOf(props.channel)}`}
+            </span>
           </Show>
-        </div>
-        <Show when={props.channel.publish}>
-          <span class="hidden min-w-0 truncate pr-1 text-[13px] leading-5 text-muted-foreground @xl:block">{howOf(props.channel)}</span>
-          <Button variant="secondary" class="shrink-0" aria-label={`${t("Settings")} · ${channelName(props.channel)}`} onClick={() => setOpen(true)}>
-            {t("Settings")}
-          </Button>
-        </Show>
-        <AutoPublishSwitch channel={props.channel} onTurnedOn={() => setOpen(true)} />
+        </p>
       </div>
-    </li>
+      <Show when={props.channel.publish}>
+        <Tooltip placement="bottom" openDelay={120}>
+          <TooltipTrigger
+            as="button"
+            type="button"
+            aria-label={`${t("Settings")} · ${channelName(props.channel)}`}
+            class="grid size-7 shrink-0 place-items-center rounded-md text-(--plane-text-tertiary) outline-none press hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) focus-ring"
+            onClick={() => setOpen(true)}
+          >
+            <PlaneIcon name="preferences" class="size-4" />
+          </TooltipTrigger>
+          <TooltipPortal>
+            <TooltipContent>{t("Settings")}</TooltipContent>
+          </TooltipPortal>
+        </Tooltip>
+      </Show>
+      <AutoPublishSwitch channel={props.channel} onTurnedOn={() => setOpen(true)} />
+    </div>
   );
 }
 
