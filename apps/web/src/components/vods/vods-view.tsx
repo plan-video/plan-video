@@ -37,6 +37,7 @@ import {
 import { designIdOf, designName, designsOf, starterOf } from "@/lib/vod-thumbnail";
 import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 
+import { AutoPublishMark } from "./vod-auto-publish";
 import { ChannelPicture } from "./vod-bits";
 import { FollowStart } from "./vod-follow";
 import { VodCtx, channelName, settingsOf, useVods, type VodContext, type VodTab } from "./vod-shared";
@@ -460,6 +461,7 @@ export function ChannelSwitch(props: { small?: boolean; all?: boolean }) {
                     <Show when={one.automatic}>
                       <span class="shrink-0 text-[11px] text-muted-foreground">{t("Auto-scan")}</span>
                     </Show>
+                    <AutoPublishMark channel={one} />
                     <Show when={!everyone() && one.id === current().id}>
                       <PlaneIcon name="check" class="size-3.5" />
                     </Show>

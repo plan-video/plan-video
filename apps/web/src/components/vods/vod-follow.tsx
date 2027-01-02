@@ -23,7 +23,7 @@ import { fetchStreamers, twitchLogin } from "@/lib/twitch-clips";
 import { addChannel, showVodsOut, twitchChannelInfo, type VodChannel } from "@/lib/vod-studio";
 import { activeWorkspaceId } from "@/lib/workspaces";
 
-import { AutoPublishBox, AutoPublishWindow } from "./vod-auto-publish";
+import { AutoPublishBox, AutoPublishMark, AutoPublishWindow } from "./vod-auto-publish";
 import { ChannelPicture } from "./vod-bits";
 import { said } from "./vod-desk";
 import { DEFAULT_SETTINGS, channelName, useVods } from "./vod-shared";
@@ -342,7 +342,7 @@ export function Streamers(props: StreamersProps) {
     observer.observe(row);
     onCleanup(() => observer.disconnect());
   });
-  createEffect(on([() => vods.channels().map((one) => `${one.id}${channelName(one)}${one.automatic}`).join(), () => vods.picked()?.id, () => hidden().length > 0], () => queueMicrotask(fit), { defer: true }));
+  createEffect(on([() => vods.channels().map((one) => `${one.id}${channelName(one)}${one.automatic}${!!one.publish}`).join(), () => vods.picked()?.id, () => hidden().length > 0], () => queueMicrotask(fit), { defer: true }));
   return (
     <div ref={row} class="flex w-[600px] max-w-full items-center justify-center gap-1 overflow-hidden">
       <Show when={several()}>
@@ -381,6 +381,7 @@ export function Streamers(props: StreamersProps) {
                     <Show when={channel.automatic}>
                       <span class="shrink-0 text-muted-foreground">{t("Auto-scan")}</span>
                     </Show>
+                    <AutoPublishMark channel={channel} />
                   </button>
                 )}
               </For>
@@ -444,6 +445,7 @@ function Streamer(props: StreamersProps & { channel: VodChannel; hidden: boolean
             <Show when={props.channel.automatic}>
               <span class="-ml-0.5 text-muted-foreground">{t("Auto-scan")}</span>
             </Show>
+            <AutoPublishMark channel={props.channel} />
           </button>
           <PopoverTrigger aria-label={t("Settings")} class={cx("mr-0.5 flex size-7 items-center justify-center rounded-md text-(--plane-text-placeholder) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring data-[expanded]:text-foreground", !arrow() && "sr-only focus-visible:not-sr-only")}>
             <PlaneIcon name="chevron-down" class="size-3.5 shrink-0" />

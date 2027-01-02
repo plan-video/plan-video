@@ -51,6 +51,20 @@ function AutoPublishSwitch(props: { channel: VodChannel; onTurnedOn?(): void }) 
   );
 }
 
+const accountOf = (channel: VodChannel) => connectionsFor("youtube").find((one) => one.id === channel.settings.account);
+
+/** Beside a streamer's name while their streams go to YouTube by themselves. Faded while there's no channel to send them to. */
+export function AutoPublishMark(props: { channel: VodChannel }) {
+  const label = () => `${t("Auto-publish")} · ${accountOf(props.channel) ? accountLabel(accountOf(props.channel)!) : t("Pick a channel")}`;
+  return (
+    <Show when={props.channel.publish}>
+      <span role="img" aria-label={label()} title={label()} class={cx("shrink-0", !accountOf(props.channel) && "opacity-70 brightness-200 grayscale")}>
+        <YouTubeBare class="h-3 w-auto" />
+      </span>
+    </Show>
+  );
+}
+
 const hasYouTube = () => connectionsFor("youtube").length > 0;
 function useConnect() {
   const [, setParams] = useSearchParams();
@@ -255,7 +269,7 @@ function AutoPublishRules(props: { channel: VodChannel; thumbnail?: boolean }) {
 function AutoPublishStatus(props: { channel: VodChannel }) {
   const vods = useVods();
   const rules = () => props.channel.settings.auto;
-  const hasAccount = () => connectionsFor("youtube").some((one) => one.id === props.channel.settings.account);
+  const hasAccount = () => !!accountOf(props.channel);
   const note = createMemo(() => autoPublishNote(props.channel, vods.parts(), hasAccount()));
   const failed = () => { const one = note(); return one.kind === "failed" ? one.part : null; };
   const waiting = () => { const one = note(); return one.kind === "waiting" ? one.count : 0; };
@@ -377,7 +391,7 @@ export function AutoPublishWindow(props: { channel: VodChannel; open: boolean; o
 /** In a streamer's menu, under Auto-scan: the switch, and where its videos go, which opens the rest. */
 export function AutoPublishBox(props: { channel: VodChannel; onOpen(): void }) {
   const connect = useConnect();
-  const account = () => connectionsFor("youtube").find((one) => one.id === props.channel.settings.account);
+  const account = () => accountOf(props.channel);
   const rules = () => props.channel.settings.auto;
   const picky = () => !!rules()?.except?.length || rules()?.others === false;
   const how = () => [t(PRIVACY.find((one) => one.value === props.channel.publish)?.label ?? ""), whenText(rules()), picky() ? t("Some categories") : ""].filter(Boolean).join(" · ");

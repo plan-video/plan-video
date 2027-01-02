@@ -36,6 +36,8 @@ Turn on **Auto-publish** and each stream of that streamer that ends from then on
 
 Auto-publish also says what went up last, what's next, or what's stopping it. With **Right away**, a video goes up as soon as it's cut, usually within an hour of the stream ending. Turn the switch off to stop it.
 
+A YouTube logo beside a streamer's name, on **Streams** and wherever you pick one, means Auto-publish is on for them. Point at it to see which channel it goes to. A grey one means no channel is picked yet.
+
 - What you leave out is still split, and waits under **Dismissed** in its stream's **Videos**. **Bring back** returns a part, to publish yourself. A category left out in the middle of a stream makes two videos, one from before it and one from after.
 - With **Auto-scan** on too, a stream is transcribed first, so its waiting screen is cut (see [Waiting screen](#waiting-screen)). Until then, its videos say **Publishes once it's transcribed**: publish or dismiss one yourself to take it back.
 - Streams that ended before you turned it on aren't sent, nor is a stream you've already sent part of yourself. With **Split each stream** on **Myself**, streams wait for you instead.
