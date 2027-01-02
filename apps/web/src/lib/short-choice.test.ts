@@ -4,7 +4,7 @@
 
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { EVERY_PART } from "@/lib/clip-short";
+import { EVERY_PART, USUAL_PARTS } from "@/lib/clip-short";
 import { chosenParts, lastParts, lastStyles, ownStyle, rememberOwnStyle, rememberParts, rememberStyles } from "@/lib/short-choice";
 
 beforeEach(() => {
@@ -13,15 +13,29 @@ beforeEach(() => {
 });
 
 test("starts with everything, then with the last choice, which says nothing of parts it wasn't about", () => {
-  expect(lastParts()).toEqual(EVERY_PART);
+  expect(lastParts()).toEqual(USUAL_PARTS);
   rememberParts({ ...EVERY_PART, kills: false, cuts: false }, ["kills", "cuts"]);
   rememberParts({ ...EVERY_PART, cuts: true }, ["cuts", "captions"]);
-  expect(lastParts()).toEqual({ ...EVERY_PART, kills: false });
+  expect(lastParts()).toEqual({ ...USUAL_PARTS, kills: false });
+});
+
+test("teammates are named only once that's asked for, the way last picked", () => {
+  // As it was saved when names were always there.
+  localStorage.setItem("plan.video.auto-edit.off", "[]");
+  expect(lastParts().teammates).toBe(false);
+  rememberParts(EVERY_PART, ["teammates"]);
+  expect(lastParts().teammates).toBe(true);
+  rememberStyles({ title: "comic", tag: "picture" });
+  rememberParts(EVERY_PART, ["teammates"]);
+  expect(lastStyles()).toEqual({ title: "comic", tag: "picture" });
+  rememberParts(USUAL_PARTS, ["teammates"]);
+  expect(lastStyles()).toEqual({ title: "comic" });
+  expect(lastParts().teammates).toBe(false);
 });
 
 test("goes with what was asked about, and never with what can't be done", () => {
   const shown = { ...EVERY_PART, title: false, kills: false };
-  expect(chosenParts(shown, ["kills", "captions"], ["captions"])).toEqual({ ...EVERY_PART, kills: false, captions: false });
+  expect(chosenParts(shown, ["kills", "captions"], ["captions"])).toEqual({ ...USUAL_PARTS, kills: false, captions: false });
 });
 
 test("keeps what was picked, and nothing it can't read", () => {
@@ -35,10 +49,10 @@ test("keeps what was picked, and nothing it can't read", () => {
 
 test("a style someone made is kept as they made it", () => {
   expect(ownStyle()).toBeNull();
-  const own = { picks: { title: "yellow", words: 1 }, parts: { ...EVERY_PART, zoom: false } };
+  const own = { picks: { title: "yellow", words: 1 }, parts: { ...USUAL_PARTS, zoom: false } };
   rememberOwnStyle(own);
   rememberStyles({ title: "comic" });
   expect(ownStyle()).toEqual(own);
   localStorage.setItem("plan.video.auto-edit.own", '{"picks":{"title":4},"off":"zoom"}');
-  expect(ownStyle()).toEqual({ picks: {}, parts: EVERY_PART });
+  expect(ownStyle()).toEqual({ picks: {}, parts: USUAL_PARTS });
 });

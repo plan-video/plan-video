@@ -57,6 +57,12 @@ export const TEXT_LOOKS = {
 		fill: '#FFE14D',
 		strokes: [{ color: '#000000', width: 0.16 }],
 	},
+	'yellow-caps': {
+		font: 'Inter', weight: 800, size: 1.15, textCase: 'upper', leading: 0.9,
+		fill: '#FFE646',
+		strokes: [{ color: '#000000', width: 0.15 }],
+		shadows: [{ color: '#000000', blur: 0, x: 0.05, y: 0.06 }],
+	},
 	glow: {
 		font: 'Montserrat', weight: 800, size: 1, textCase: 'upper',
 		fill: WHITE,
@@ -178,6 +184,12 @@ export const TEXT_LOOKS = {
 		fill: WHITE,
 		strokes: [{ color: '#000000', width: 0.16 }],
 		shadows: [{ color: '#000000', blur: 0.2, y: 0.05, opacity: 0.6 }],
+	},
+	streamer: {
+		font: 'Roboto Flex Wide', weight: 800, size: 0.94, leading: 0.84,
+		fill: WHITE,
+		strokes: [{ color: '#000000', width: 0.17 }],
+		shadows: [{ color: '#000000', blur: 0, x: 0.09, y: 0.11 }],
 	},
 	outline: {
 		font: 'Inter', weight: 800, size: 0.95,

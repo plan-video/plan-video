@@ -43,7 +43,7 @@ export type BlendMode =
   | "luminosity";
 
 /**
- * Filters over the parent's rendered pixels: `blur` and `glow` take a radius in px, `rgbSplit` how far
+ * Filters over the parent's rendered pixels: `blur`, `sideBlur` (left and right only) and `glow` take a radius in px, `rgbSplit` how far
  * red and blue part in px, `hueRotate` degrees, the rest 0–1. `motionBlur` blurs the video and images
  * inside along their own movement and the motion read from the footage, its value the shutter (0.5 = 180°).
  */
@@ -58,7 +58,8 @@ export type EffectType =
   | "sepia"
   | "rgbSplit"
   | "glow"
-  | "motionBlur";
+  | "motionBlur"
+  | "sideBlur";
 
 /**
  * `cubicBezier(x1,y1,x2,y2)` takes CSS-style control points, `spring(bounce,duration)` a 0–1 bounce
@@ -178,7 +179,8 @@ export type AnimationType =
   | "flicker"
   | "breathe"
   | "vibrate"
-  | "jitter";
+  | "jitter"
+  | "snap";
 
 /** How glyphs are cased when drawn, whatever the text says. Default "original". */
 export type TextCase = "original" | "upper" | "lower";
@@ -188,7 +190,7 @@ export type TextLookName =
   | "cinema" | "teal" | "fire" | "alert" | "sticker" | "slime"
   | "bubblegum" | "magenta" | "lime" | "chrome" | "gold" | "retro"
   | "comic" | "cute" | "plain" | "soft" | "handwritten" | "ink"
-  | "heavy" | "italic" | "white-box" | "black-box" | "red-box" | "yellow-box"
+  | "heavy" | "streamer" | "yellow-caps" | "italic" | "white-box" | "black-box" | "red-box" | "yellow-box"
   | "headline" | "social" | "modern" | "wide" | "editorial" | "story"
   | "magazine" | "elegant" | "documentary" | "poster" | "yellow-poster" | "sport"
   | "trailer" | "block" | "note" | "news-box" | "cream-box" | "typewriter-box"
@@ -611,7 +613,7 @@ export type ShadowProps = ColorProps & OpacityProps & Pick<CompositeProps, "hidd
  */
 export type EffectProps = Pick<CompositeProps, "hidden"> & TrackChildren & {
   type: EffectType;
-  /** The amount: px for "blur", "glow" and "rgbSplit", degrees for "hueRotate", 0–1 otherwise ("motionBlur": the shutter). */
+  /** The amount: px for "blur", "sideBlur", "glow" and "rgbSplit", degrees for "hueRotate", 0–1 otherwise ("motionBlur": the shutter). */
   value: number;
 };
 

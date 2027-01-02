@@ -4,7 +4,7 @@
 
 // Auto-edit's finished styles: everything that gives a video its look, picked to go together.
 
-import { EVERY_PART, SHORT_PARTS, type ShortPart, type ShortParts } from "@/lib/clip-short";
+import { SHORT_PARTS, USUAL_PARTS, type ShortPart, type ShortParts } from "@/lib/clip-short";
 import { editorCaptionStyle } from "@/lib/clip-studio";
 import { msg } from "@/lib/i18n";
 import { isSiteSound } from "@/lib/sound-fx";
@@ -20,7 +20,8 @@ export const SHORT_STYLES: readonly ShortStyle[] = [
   // As new clips start.
   { id: "classic", label: msg("Classic"), picks: {} },
   { id: "pink", label: msg("Pink"), picks: { captions: captions("box", "commentary"), title: "heavy", titleColor: "#FF2D87", titleMotion: "pop", opening: "cleanPunch" } },
-  { id: "yellow", label: msg("Yellow"), picks: { captions: captions("pop", "yellow"), title: "yellow", titleMotion: "pop", opening: "cleanPunch" } },
+  // As @hiroaims' clips wear them: one word at a time, and none of them move.
+  { id: "yellow", label: msg("Yellow"), picks: { captions: captions("classic", "yellow-caps"), words: 1, title: "yellow-caps", titleSize: "small", titleMotion: "snap", opening: "cleanPunch" }, off: ["shake"] },
   { id: "simple", label: msg("Simple"), picks: { captions: captions("classic", "commentary"), title: "commentary", titleColor: "#FFFFFF", titleMotion: "fade", opening: "silentPunch", hit: "glow" }, off: ["shake"] },
   { id: "handwritten", label: msg("Handwritten"), picks: { captions: captions("focus", "handwritten"), title: "note", titleColor: "#FFE14D", titleMotion: "fade", opening: "silentPunch", hit: "glow" } },
   { id: "comic", label: msg("Comic"), picks: { captions: captions("classic", "comic"), title: "comic", titleMotion: "pop", opening: "cleanPunch" } },
@@ -30,8 +31,8 @@ export const SHORT_STYLES: readonly ShortStyle[] = [
 ];
 
 /** What a person wants whatever the style is. */
-const THEIRS: readonly (keyof StylePicks)[] = ["pace", "killNames"];
-const THEIR_PARTS: readonly ShortPart[] = ["layout", "cuts"];
+const THEIRS: readonly (keyof StylePicks)[] = ["pace", "killNames", "tag"];
+const THEIR_PARTS: readonly ShortPart[] = ["layout", "cuts", "teammates"];
 
 export type Choice = { picks: StylePicks; parts: ShortParts };
 
@@ -40,7 +41,7 @@ export function inStyle({ picks, off = [] }: Pick<ShortStyle, "picks" | "off">, 
   const kept = Object.fromEntries(THEIRS.flatMap((name) => (now.picks[name] === undefined ? [] : [[name, now.picks[name]]])));
   return {
     picks: { ...picks, ...kept },
-    parts: Object.fromEntries(SHORT_PARTS.map((part) => [part, THEIR_PARTS.includes(part) ? now.parts[part] : EVERY_PART[part] && !off.includes(part)])) as ShortParts,
+    parts: Object.fromEntries(SHORT_PARTS.map((part) => [part, THEIR_PARTS.includes(part) ? now.parts[part] : USUAL_PARTS[part] && !off.includes(part)])) as ShortParts,
   };
 }
 

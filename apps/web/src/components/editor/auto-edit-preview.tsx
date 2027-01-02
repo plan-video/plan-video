@@ -16,20 +16,19 @@ import { templateForNewClips } from "@/components/clips/clip-templates";
 import { Button } from "@/components/ui/button";
 import { PresetTile, usePreviewClock } from "@/components/ui/preset-tile";
 import { HOOK_CAMERAS, type HookCamera } from "@/engine/hook-camera";
-import { openingFrames, openingLength, type OpeningFrame } from "@/engine/openings";
+import { openingLength } from "@/engine/openings";
+import { DEFAULT_CAPTION_TEMPLATE, type CaptionTemplate } from "@/lib/caption-templates";
 import { makeShort, titleStyle, type ShortLooks, type ShortPart, type ShortParts, type TalkerPicture } from "@/lib/clip-short";
 import { clipOfUpload } from "@/lib/clip-uploads";
+import { openingTracks, type VisualTracks } from "@/lib/clip-visual-effects";
 import { t } from "@/lib/i18n";
 import { DEFAULT_KILLFEED } from "@/lib/killfeed";
 import { prefersLessMotion } from "@/lib/motion";
 import { CAPTION_SHAKE_SECONDS, HOOK_SECONDS } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, WHOLE_VIDEO, type CamSpots, type Crops } from "@/lib/stream-layouts";
-import { talkerTag } from "@/lib/talker-tag";
 import { settled } from "@/utils/signal";
 
-import type { CaptionTemplate } from "@/lib/caption-templates";
 import type { ClipEdit, ClipKill } from "@/lib/clip-studio";
-import type { VisualTracks } from "@/lib/clip-visual-effects";
 
 import { CAPTION_WORD_SECONDS, CaptionTemplateLook, captionLoopSeconds, captionStillSeconds } from "./caption-template-look";
 
@@ -79,7 +78,7 @@ const spoken = (lines: Line[]): ClipEdit["words"] =>
 const kills = (): ClipKill[] => ["Jett", "Raze", "Omen"].map((agent, i) => ({ ...DEFAULT_KILLFEED, killer: { name: "Me", agent: "Reyna" }, victim: { name: agent, agent }, headshot: i === 1, at: KILLS[i]! }));
 
 /** How the picture moves and lights up in an opening. */
-function openingTracks({ opening, ...camera }: HookCamera): { seconds: number; tracks: VisualTracks } {
+function cameraTracks({ opening, ...camera }: HookCamera): { seconds: number; tracks: VisualTracks } {
   if (!opening) {
     const keys = "scale" in camera ? camera.scale(HOOK_SECONDS) : [];
     return { seconds: HOOK_SECONDS, tracks: { moves: { scale: keys.map(([time, value, easing]) => ({ time, value, ...(easing ? { easing } : {}) })) } } };
@@ -88,16 +87,7 @@ function openingTracks({ opening, ...camera }: HookCamera): { seconds: number; t
   const skipped = opening.rewind ?? 0;
   const shown = { ...opening, parts: opening.parts.filter((part) => part.at >= skipped).map((part) => ({ ...part, at: part.at - skipped })) };
   const seconds = openingLength(shown);
-  const frames = openingFrames(shown, seconds, 30, LAYOUT_WIDTH, LAYOUT_HEIGHT);
-  const keys = (value: (frame: OpeningFrame) => number) => frames.map((frame) => ({ time: frame.time, value: value(frame) }));
-  const none = [{ time: 0, value: 0 }];
-  return {
-    seconds,
-    tracks: {
-      moves: { scale: keys(({ scale }) => scale), x: keys(({ x }) => x * LAYOUT_WIDTH), y: keys(({ y }) => y * LAYOUT_HEIGHT), rotation: keys(({ turn }) => turn) },
-      ...(shown.parts.some((part) => part.does === "light") ? { hit: { light: keys(({ light }) => light), soft: none, bloom: none } } : {}),
-    },
-  };
+  return { seconds, tracks: openingTracks(shown, seconds) };
 }
 
 type Shown = {
@@ -111,10 +101,11 @@ type Shown = {
 /** The video auto-edited as asked, and how to draw a moment of it. */
 function useEdited(props: Shown) {
   const [found] = createResource(() => props.video.found?.catch(() => null) ?? null);
-  const [tag] = createResource(() => talkerTag(TALKER).catch(() => null));
+  const tagged = createMemo(() => props.valorant && props.parts.captions && props.parts.teammates);
+  const [tags] = createResource(() => tagged() && ([props.looks.tag, props.looks.captions?.wear] as const), ([tag, wear]) => import("@/components/clips/make-short").then(({ talkerPictures }) => talkerPictures([{ agent: TALKER }], wear ?? DEFAULT_CAPTION_TEMPLATE, tag)).catch(() => new Map<string, TalkerPicture>()));
 
   const together = createMemo(() => props.looks.captions?.words ?? TOGETHER);
-  const lines = createMemo(() => [...linesOf(t("This is how your captions will look"), SPEAKS, together()), ...linesOf(t(props.valorant ? "And your teammates get a name" : "This is how your captions will look"), TALKS.start, together())]);
+  const lines = createMemo(() => [...linesOf(t("This is how your captions will look"), SPEAKS, together()), ...linesOf(t(tagged() ? "And your teammates get a name" : "This is how your captions will look"), TALKS.start, together())]);
 
   const framing = () => {
     const { drawn, wide } = props.video;
@@ -130,10 +121,9 @@ function useEdited(props: Shown) {
 
   const clip = createMemo((): ClipEdit => {
     const made: ClipEdit = { ...clipOfUpload("video", { seconds: SECONDS, width: 16, height: 9, thumb: undefined }, ""), ...framing(), heard: true, words: spoken(lines()) };
-    const pictures = new Map<string, TalkerPicture>(settled(tag) ? [[TALKER, settled(tag)!]] : []);
-    makeShort(made, { kills: props.valorant ? kills() : [], talks: props.valorant ? [{ agent: TALKER, ...TALKS }] : [], camera: false }, pictures, titleStyle(templateForNewClips()?.hook, props.looks.title), { ...props.parts, cuts: false }, props.looks);
+    makeShort(made, { kills: props.valorant ? kills() : [], talks: props.valorant ? [{ agent: TALKER, ...TALKS }] : [], camera: false }, settled(tags) ?? new Map(), titleStyle(templateForNewClips()?.hook, props.looks.title), { ...props.parts, cuts: false }, props.looks);
     const camera = HOOK_CAMERAS.find(({ id }) => id === props.looks.opening);
-    made.visuals = made.visuals?.map((visual) => (camera && visual.kind === "swoosh" ? { ...visual, ...openingTracks(camera) } : visual));
+    made.visuals = made.visuals?.map((visual) => (camera && visual.kind === "focus" ? { ...visual, ...cameraTracks(camera) } : visual));
     if (props.looks.grade) made.grade = props.looks.grade;
     // The editor's styles draw themselves over the canvas; the clip only keeps their place.
     made.heard = false;

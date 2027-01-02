@@ -92,6 +92,7 @@ export enum EffectType {
   RGB_SPLIT,
   GLOW,
   MOTION_BLUR,
+  SIDE_BLUR,
 }
 
 export enum MotionType {
@@ -124,6 +125,7 @@ export enum AnimationType {
   BREATHE,
   VIBRATE,
   JITTER,
+  SNAP,
 }
 
 export enum AnimationPhase {

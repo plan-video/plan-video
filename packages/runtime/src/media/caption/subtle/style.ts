@@ -57,8 +57,8 @@ export function loadStyleFonts(style: SubtleStyle): Promise<void> {
 
 const layouts = new WeakMap<SPage, { key: string; L: Layout }>();
 
-/** Draws `page` as it is at `ms`, in frame coordinates. */
-export function paintSubtlePage(ctx: Ctx, style: SubtleStyle, st: Style, f: Frame, page: SPage, pageIndex: number, ms: number): void {
+/** Where the words of `page` go on the frame, and how big. */
+export function subtleLayout(style: SubtleStyle, st: Style, f: Frame, page: SPage): Layout {
 	const key = `${f.W}x${f.H}:${st.size}:${st.position.y}`;
 	let laid = layouts.get(page);
 	if (!laid || laid.key !== key) {
@@ -66,10 +66,16 @@ export function paintSubtlePage(ctx: Ctx, style: SubtleStyle, st: Style, f: Fram
 		laid = { key, L };
 		layouts.set(page, laid);
 	}
+	return laid.L;
+}
+
+/** Draws `page` as it is at `ms`, in frame coordinates. */
+export function paintSubtlePage(ctx: Ctx, style: SubtleStyle, st: Style, f: Frame, page: SPage, pageIndex: number, ms: number): void {
+	const L = subtleLayout(style, st, f, page);
 	const t = pageTiming(page, f.fps);
 	const frame = (ms * f.fps) / 1000;
 	ctx.save();
-	style.paint({ ctx, st, f, page, pageIndex, L: laid.L, t, frame, since: frame - t.s, left: t.e - frame, ws: wordStates(t, frame) });
+	style.paint({ ctx, st, f, page, pageIndex, L, t, frame, since: frame - t.s, left: t.e - frame, ws: wordStates(t, frame) });
 	ctx.restore();
 }
 

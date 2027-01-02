@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { projectRoute, type ProjectRouteState } from "@/hooks/use-project-route";
 import { track } from "@/lib/analytics";
 import { clipLook } from "@/lib/clip-analytics";
-import { EVERY_PART, SHORT_PARTS, undoShort, type ShortParts } from "@/lib/clip-short";
+import { SHORT_PARTS, USUAL_PARTS, undoShort, type ShortParts } from "@/lib/clip-short";
 import { pictureMoment } from "@/lib/clip-studio";
 import { isUploads, needsVideo } from "@/lib/clip-uploads";
 import { cameraIsTheStream, warmFacecamFinder } from "@/lib/facecam-find";
@@ -205,7 +205,7 @@ export function ClipOpening(props: {
       if (props.make === "short" && !inEditor() && !empty()) {
         setMaking(0);
         const { shortOf } = await import("./make-short");
-        const change = await shortOf(props.video, props.clip, parts ?? EVERY_PART, setMaking, signal);
+        const change = await shortOf(props.video, props.clip, parts ?? USUAL_PARTS, setMaking, signal);
         props.update(change);
         track("clip_made_short", { kills: props.clip.killfeed?.kills.length ?? 0, talkers: props.clip.images?.filter((image) => image.on === "free").length ?? 0, ...clipLook(props.clip) });
       }

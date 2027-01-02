@@ -39,8 +39,9 @@ export const HOOK_SIZE = 88;
 export const HOOK_Y = 340 / 1920;
 
 /** How the hook comes in; "none" is there from the first frame. */
-export type HookMotion = "drop" | "pop" | "slide" | "words" | "fade" | "none";
+export type HookMotion = "snap" | "drop" | "pop" | "slide" | "words" | "fade" | "none";
 const HOOK_IN: Record<Exclude<HookMotion, "words" | "drop" | "none">, { type: string; seconds: number }> = {
+  snap: { type: "snap", seconds: 0.5 },
   pop: { type: "pop", seconds: 0.3 },
   slide: { type: "slideDown", seconds: 0.45 },
   fade: { type: "fade", seconds: 0.4 },
@@ -145,6 +146,8 @@ export type PostHook = {
   fill?: string;
   /** A part of the words in a colour of its own. */
   accent?: HookAccent;
+  /** What leads up to it, in another. */
+  lead?: HookAccent;
   motion?: HookMotion;
   /** Plays the motion's sounds. */
   sounds?: boolean;
@@ -614,6 +617,8 @@ function visualNodes(visuals: PostVisual[]): PostNode[] {
       node("adjustmentLayer", { name, start, end, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, ...(tracks.scale !== undefined ? { scale: tracks.scale } : {}) }, [
         ...Object.entries(tracks.moves).map(([property, keys]) => keyNodes(property, keys)),
         ...(tracks.blur ? [node("effect", { type: "blur", value: 0 }, [keyNodes("value", tracks.blur)])] : []),
+        ...(tracks.light ? [node("effect", { type: "brightness", value: tracks.light[0]!.value }, [keyNodes("value", tracks.light)])] : []),
+        ...(tracks.smear ? [node("effect", { type: "sideBlur", value: tracks.smear[0]!.value }, [keyNodes("value", tracks.smear)])] : []),
         ...(tracks.gray ? [node("effect", { type: "grayscale", value: 1 })] : []),
       ]),
     );
@@ -1033,6 +1038,13 @@ export function hookAccentRange(look: TextLook, { text, accent }: Pick<PostHook,
   return start < 0 || /\S/.test(text.charAt(start - 1) + text.charAt(end)) ? null : { start, end };
 }
 
+/** Every part of the words in a colour of its own. */
+export const hookAccents = (look: TextLook, { text, accent, lead }: Pick<PostHook, "text" | "accent" | "lead">): { start: number; end: number; color: string }[] =>
+  [lead, accent].flatMap((part) => {
+    const range = hookAccentRange(look, { text, accent: part });
+    return range ? [{ ...range, color: part!.color }] : [];
+  });
+
 /** The hook in its look, its box wide enough for two lines. */
 export function hookText(hook: PostHook): PostNode {
   const look = getTextLook(hook.look) ?? getTextLook("hook")!;
@@ -1041,9 +1053,7 @@ export function hookText(hook: PostHook): PostNode {
   const middle = (hook.y ?? HOOK_Y) * LAYOUT_HEIGHT;
   const { fill, box } = hookColors(look, hook.fill);
   const placed = { x: 70, y: middle - height / 2, width: LAYOUT_WIDTH - 140, height, start: 0, end: Math.round(hook.seconds * 1000) / 1000, align: "center" };
-  const range = hookAccentRange(look, hook);
-  const accent = range ? [node("textRange", { ...range, color: hook.accent!.color })] : [];
-  return lookText(t("Hook"), hook.text, look, size, fill, box, placed, [...accent, ...hookMotionNodes(hook.motion ?? "pop", hook)]);
+  return lookText(t("Hook"), hook.text, look, size, fill, box, placed, [...hookAccents(look, hook).map((accent) => node("textRange", accent)), ...hookMotionNodes(hook.motion ?? "pop", hook)]);
 }
 
 /** Lines a text breaks into at `width` px, roughly: enough to size its box, never to lay it out. */
@@ -1120,8 +1130,8 @@ const HOOK_IMAGE_SIZES = [300, 260, 220];
 export const HOOK_PICTURES = HOOK_IMAGE_SIZES.length;
 const HOOK_ROW_WIDTH = LAYOUT_WIDTH - 160;
 const IMAGE_GAP = 24;
-/** A name tag belongs to the words under it. */
-const TAG_GAP = 12;
+/** A name tag belongs to the words under it: the room round its name goes into the room over theirs. */
+const TAG_GAP = -6;
 /** Half the height of captions of this size over two lines, which is as tall as they're taken to be where that isn't known. */
 export const captionHalf = (size: number): number => Math.max(CAPTION_HALF, Math.round(size * 1.05));
 /** From the captions' middle to the top of a name tag over them. */

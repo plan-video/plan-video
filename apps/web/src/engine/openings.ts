@@ -9,7 +9,7 @@ import { msg } from '@/lib/i18n';
 import type { SavedSoundFxId, SoundFxId } from '@/lib/sound-fx';
 
 export type OpeningId =
-	| 'flash' | 'cleanPunch' | 'whiteout' | 'shockwave' | 'swoosh' | 'click'
+	| 'focus' | 'flash' | 'cleanPunch' | 'whiteout' | 'shockwave' | 'swoosh' | 'click'
 	| 'arcade' | 'silentPunch' | 'notification' | 'doubleTap' | 'riser' | 'rewind';
 
 /** `x` and `y` in px on a 1080 × 1920 frame, `turn` in degrees. */
@@ -21,6 +21,8 @@ type Part = { at: number; length: number } & (
 	| { does: 'closeIn'; scale: number }
 	| { does: 'light'; stops: number }
 	| { does: 'shake'; by: Shake }
+	/** Starts bright and smeared sideways, `smear` px on a 1080-wide frame, and clears. */
+	| { does: 'focus'; stops: number; smear: number }
 );
 
 /** `end` cuts it short, or with `builds` starts it late, so it peaks there. `volume` in dB. */
@@ -47,6 +49,13 @@ const free = (id: SoundFxId, at = 0, rest: Partial<OpeningSound> = {}): OpeningS
 const REWIND = 0.733;
 
 export const OPENINGS: readonly Opening[] = [
+	// Measured frame by frame off a Valorant edit on TikTok.
+	{
+		id: 'focus', label: msg({ message: 'Focus', context: 'opening' }),
+		parts: [punch(1.265, 0, 0.7), { does: 'focus', stops: 0.55, smear: 37, at: 0, length: 0.14 }],
+		sounds: [sound('shine', -12.5)],
+		freeSounds: [free('ding')],
+	},
 	{ id: 'flash', label: msg('Flash'), parts: [light(3, 0, 0.383)], sounds: [sound('boom', -8)], freeSounds: [free('shutter')] },
 	{ id: 'cleanPunch', label: msg('Clean punch'), parts: [punch(1.168, 0, 0.45)], sounds: [sound('punch', -9.5)], freeSounds: [free('pop')] },
 	{ id: 'whiteout', label: msg('Whiteout'), parts: [light(3, 0, 0.85), punch(1.072, 0, 1.35)], sounds: [sound('cameraFlash', -1.5)], freeSounds: [free('shutter')] },
@@ -76,15 +85,15 @@ export const OPENINGS: readonly Opening[] = [
 	},
 ];
 
-/** `x` and `y` are shares of the frame, `turn` in degrees, `light` a gain. */
-export type OpeningPose = { scale: number; light: number; x: number; y: number; turn: number };
+/** `x` and `y` are shares of the frame, `turn` in degrees, `light` a gain, `smear` px on a 1080-wide frame. */
+export type OpeningPose = { scale: number; light: number; smear: number; x: number; y: number; turn: number };
 
 /** Seconds a shake takes to reach its full swing. */
 const ATTACK = 0.07;
 const wave = (time: number, beats: number, from: number) => Math.sin(2 * Math.PI * (beats * time + from));
 
 export function openingPose({ parts }: Pick<Opening, 'parts'>, time: number): OpeningPose {
-	const pose: OpeningPose = { scale: 1, light: 1, x: 0, y: 0, turn: 0 };
+	const pose: OpeningPose = { scale: 1, light: 1, smear: 0, x: 0, y: 0, turn: 0 };
 	for (const part of parts) {
 		const since = time - part.at;
 		if (since < -1e-6 || since >= part.length - 1e-6) continue;
@@ -93,6 +102,11 @@ export function openingPose({ parts }: Pick<Opening, 'parts'>, time: number): Op
 		if (part.does === 'punch') pose.scale *= 1 + (part.scale - 1) * left;
 		else if (part.does === 'closeIn') pose.scale *= 1 + (part.scale - 1) * t * t * (3 - 2 * t);
 		else if (part.does === 'light') pose.light *= 2 ** (part.stops * left);
+		else if (part.does === 'focus') {
+			const blurred = (1 + Math.cos(Math.PI * t)) / 2;
+			pose.light *= 2 ** (part.stops * blurred);
+			pose.smear += part.smear * blurred;
+		}
 		else {
 			const swing = Math.min(1, Math.max(0, since) / ATTACK) * Math.min(1, ((1 - t) / 0.45) ** 1.5);
 			pose.x += (part.by.x / 1080) * swing * wave(since, 2.8, 0.55);

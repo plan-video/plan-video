@@ -256,6 +256,7 @@ export const ANIMATION_TYPES: Record<string, AnimationType> = {
 	breathe: AnimationType.BREATHE,
 	vibrate: AnimationType.VIBRATE,
 	jitter: AnimationType.JITTER,
+	snap: AnimationType.SNAP,
 };
 
 export const CAPTION_PRESETS: Record<string, CaptionType> = {
@@ -293,6 +294,7 @@ export const EFFECT_TYPES: Record<string, EffectType> = {
 	rgbSplit: EffectType.RGB_SPLIT,
 	glow: EffectType.GLOW,
 	motionBlur: EffectType.MOTION_BLUR,
+	sideBlur: EffectType.SIDE_BLUR,
 };
 
 const STROKE_JOINS: Record<string, StrokeJoin> = {

@@ -208,6 +208,7 @@ function drawOpening(world: World, scene: Entity, name: string, opening: Opening
 	if (seconds <= 0) return null;
 	const frames = openingFrames(shown, seconds, fps, width, height);
 	const keys = (value: (frame: (typeof frames)[number]) => number) => frames.map((frame): TrackKey => [thousandths(frame.time), thousandths(value(frame)), frame.held ? 'steps(1)' : 'linear']);
+	const onFrame = Math.min(width, height) / 1080;
 	const does = (what: string) => shown.parts.some((part) => part.does === what);
 	const footage = new Set(footageIn(world, scene).map(({ entity }) => entity));
 	const rows = getEntityChildren(world, scene);
@@ -220,9 +221,14 @@ function drawOpening(world: World, scene: Entity, name: string, opening: Opening
 				{does('shake') && <Track property="x" keys={keys((frame) => frame.x * width)} />}
 				{does('shake') && <Track property="y" keys={keys((frame) => frame.y * height)} />}
 				{does('shake') && <Track property="rotation" keys={keys((frame) => frame.turn)} />}
-				{does('light') && (
+				{(does('light') || does('focus')) && (
 					<Effect type="brightness" value={frames[0]!.light}>
 						<Track property="value" keys={keys((frame) => frame.light)} />
+					</Effect>
+				)}
+				{does('focus') && (
+					<Effect type="sideBlur" value={thousandths(frames[0]!.smear * onFrame)}>
+						<Track property="value" keys={keys((frame) => frame.smear * onFrame)} />
 					</Effect>
 				)}
 			</AdjustmentLayer>

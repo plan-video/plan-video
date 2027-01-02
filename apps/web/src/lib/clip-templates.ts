@@ -269,7 +269,7 @@ export function isClipLook(value: unknown): value is ClipLook {
     (hook.own === undefined || isOwnStyle(hook.own)) &&
     isFont(hook.font) &&
     isColor(hook.color) &&
-    (hook.motion === undefined || (["drop", "pop", "slide", "words", "fade", "none"] satisfies HookMotion[]).includes(hook.motion)) &&
+    (hook.motion === undefined || (["snap", "drop", "pop", "slide", "words", "fade", "none"] satisfies HookMotion[]).includes(hook.motion)) &&
     (hook.sounds === undefined || typeof hook.sounds === "boolean") &&
     (hook.volume === undefined || (isShare(hook.volume) && hook.volume >= 0 && hook.volume <= 1)) &&
     !!killfeed &&

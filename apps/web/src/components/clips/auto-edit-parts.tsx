@@ -10,7 +10,7 @@ import { Show, createEffect, createSignal, on } from "solid-js";
 import { Cards, PartCard, Section, type NamedPart } from "@/components/editor/auto-edit-controls";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
-import { EVERY_PART, PART_NEEDS, type ShortPart, type ShortParts } from "@/lib/clip-short";
+import { PART_NEEDS, USUAL_PARTS, type ShortPart, type ShortParts } from "@/lib/clip-short";
 import { t } from "@/lib/i18n";
 import { chosenParts, lastParts, rememberParts } from "@/lib/short-choice";
 
@@ -20,7 +20,7 @@ export type AutoEditPartsAsk = { offer: readonly ShortPart[]; locked?: readonly 
 export function AutoEditParts(props: { ask: AutoEditPartsAsk | null; onGo(parts: ShortParts): void; onClose(): void }) {
   // Still filled in as it fades out.
   const [ask, setAsk] = createSignal<AutoEditPartsAsk>({ offer: [] });
-  const [parts, setParts] = createSignal<ShortParts>(EVERY_PART);
+  const [parts, setParts] = createSignal<ShortParts>(USUAL_PARTS);
   createEffect(
     on(
       () => props.ask,

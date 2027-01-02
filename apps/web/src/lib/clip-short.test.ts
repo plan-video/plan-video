@@ -105,7 +105,7 @@ test("a short goes back to the clip it was, and made again starts from there", (
   const seen = read({ kills: [kill(127), kill(129)], talks: [{ agent: "Sova", start: 126, end: 128 }] });
   makeShort(made, seen, pictures);
   expect(clipPictures(made)).toHaveLength(1);
-  expect(made).toMatchObject({ killfeed: { on: true }, captions: { on: true, shake: true }, hook: { on: true, text: "2 kills\nwith the Vandal", motion: "none" } });
+  expect(made).toMatchObject({ killfeed: { on: true }, captions: { on: true, shake: true }, hook: { on: true, text: "2 kills\nwith the Vandal", motion: "snap" } });
   const once = { start: made.start, end: made.end, cuts: made.cuts };
   makeShort(made, seen, pictures);
   expect(made).toMatchObject(once);
@@ -198,7 +198,7 @@ describe("the opening", () => {
     const off = { on: false, seconds: 2, size: 70, y: null, look: "comic", motion: "pop", own, font: "Lobster" } as const;
     expect(titleStyle(off)).toEqual({ ...off, on: true });
     expect(titleStyle(off, { look: "yellow" })).toEqual({ on: true, seconds: 2, size: 70, y: null, look: "yellow", motion: "pop" });
-    expect(titleStyle(undefined, { own })).toMatchObject({ on: true, motion: "none", own });
+    expect(titleStyle(undefined, { own })).toMatchObject({ on: true, motion: "snap", own });
     // A motion or size alone leaves the person's own style on.
     expect(titleStyle(off, { motion: "fade", size: 90 })).toEqual({ ...off, on: true, motion: "fade", size: 90 });
   });
@@ -215,6 +215,18 @@ describe("the opening", () => {
     // No kills to write one from.
     expect(typed("mine", undefined, [])).toMatchObject({ on: true, text: "mine" });
     expect(typed("  ").text).toContain("3 kills");
+  });
+
+  test("the streamers' look has two colours, any other only the highlight", () => {
+    const colored = (look: Parameters<typeof makeShort>[3], text?: string) => {
+      const made = clip();
+      makeShort(made, read({ kills: [110, 112].map(kill) }), pictures, look, EVERY_PART, { title: { text } });
+      return [made.hook.lead?.text, made.hook.accent?.text];
+    };
+    expect(colored(undefined)).toEqual(["2 kills", "Vandal"]);
+    expect(colored(style)).toEqual([undefined, "2 kills"]);
+    expect(colored(undefined, "POV: they need\na new player")).toEqual(["POV:", "a new player"]);
+    expect(colored(undefined, "it is 3:45\nand we play")).toEqual([undefined, "and we play"]);
   });
 
   test("the kills are done as picked", () => {

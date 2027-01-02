@@ -30,6 +30,7 @@ import { TimelineSurface } from "@/engine/timeline/surface";
 import { RULER_HEIGHT } from "@/engine/timeline";
 import { cutSceneSeconds } from "@/lib/caption-cut";
 import { sourceOfProject } from "@/lib/clip-of-project";
+import { clipPictures } from "@/lib/clip-studio";
 import { MOST_SHORT_SECONDS, planShort, shortNeeds, titleStyle, type ShortLooks, type ShortParts } from "@/lib/clip-short";
 import { cameraIsTheStream } from "@/lib/facecam-find";
 import { inGuestMode } from "@/lib/guest";
@@ -127,6 +128,8 @@ const SHOWN_CUTS = 5;
 const MOST_LISTENING_MS = 90_000;
 /** As long as the opening's zoom is seen moving, and its title read. */
 const OPENING_SECONDS = 0.9;
+/** In seconds: shorter than any caption shows. */
+const MEASURES_EVERY = 0.2;
 /** Into a piece, when it has come in and rests. */
 const RESTS = 0.35;
 /** A tab in the background draws no frames; the work goes on. */
@@ -320,7 +323,7 @@ export function LiveShort() {
       throw error;
     }
     const [{ kills, talks }, { fresh, words }] = await read;
-    const pictures = await talkerPictures(talks).catch(() => new Map());
+    const pictures = await talkerPictures(parts.teammates ? talks : [], shorter.captionsWear(world, scene), looks.tag).catch(() => new Map());
     const { made, cuts } = planShort(secondsOf(scene), words, { kills, talks, camera }, pictures, titleStyle(templateForNewClips()?.hook, looks.title), parts, looks);
     const files = shorter.shortFiles(made);
     files.catch(() => {});
@@ -374,6 +377,16 @@ export function LiveShort() {
       const halves = captionHalves.filter(({ at }) => at >= watchedAt(from) && at <= watchedAt(to)).map(({ half }) => half);
       return halves.length ? Math.max(...halves) : null;
     };
+    // Captions that came late weren't there to measure as it was watched, and a name sits right on the words.
+    for (const { start, end } of clipPictures(made)) {
+      for (let at = start; at < end; at += MEASURES_EVERY) {
+        seek(at);
+        await nextFrame();
+        check();
+        const half = shorter.shownCaptionHalf(world, scene);
+        if (half !== null) captionHalves.push({ at: watchedAt(at), half });
+      }
+    }
     const { pieces, settleCaptions } = await shorter.shortPieces(world, scene, made, files, fresh || unlaid, parts.opening ? looks : { ...looks, opening: undefined }, halfAt);
     signal.throwIfAborted();
     const pace = Math.min(1, MOST_REPEATING_MS / (pieces.length * PIECE_MS));

@@ -35,6 +35,8 @@ export const DEFAULT_CAPTION_TEMPLATE: CaptionTile = { preset: "violet", kind: "
 
 const LOOKS: CaptionTile[] = [
   { look: "commentary", preset: "classic", kind: "professional" },
+  { look: "streamer", preset: "classic", kind: "gaming" },
+  { look: "yellow-caps", preset: "classic", kind: "gaming" },
   { look: "commentary", preset: "spotlight", colors: ["#FFE14D"], kind: "professional" },
   { look: "plain", preset: "box", colors: ["#000000"], kind: "professional" },
   { look: "hook", preset: "pop", kind: "gaming" },
@@ -92,7 +94,7 @@ const POPULAR: [look: TextLookName | undefined, preset: CaptionPreset][] = [
   ["commentary", "spotlight"],
   ["hook", "pop"],
   ["commentary", "box"],
-  ["yellow", "pop"],
+  ["yellow-caps", "classic"],
   ["plain", "box"],
   ["commentary", "classic"],
   ["comic", "classic"],

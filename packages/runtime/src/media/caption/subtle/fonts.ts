@@ -58,11 +58,12 @@ const FACES: Record<SubtleFamily, Face[]> = {
 	'Comic Neue': [{ url: 'comicneue/v9/4UaErEJDsxBrF37olUeD_xHM8pxULilENlY.woff2', weight: '700' }],
 };
 
-const familyName = (family: SubtleFamily) => `pv ${family}`;
+/** What the page knows a face by, kept apart from the app's own fonts. */
+export const subtleFamilyName = (family: SubtleFamily): string => `pv ${family}`;
 
 /** A canvas `font` string. */
 export function fontString(font: FontSpec, size: number): string {
-	return `${font.italic ? 'italic ' : ''}${font.weight} ${size}px "${familyName(font.family)}"`;
+	return `${font.italic ? 'italic ' : ''}${font.weight} ${size}px "${subtleFamilyName(font.family)}"`;
 }
 
 function fontFaceSet(): FontFaceSet | null {
@@ -78,7 +79,7 @@ function loadFace(family: SubtleFamily, face: Face): Promise<void> {
 	if (loading) return loading;
 	const set = fontFaceSet();
 	if (!set || typeof FontFace === 'undefined') return Promise.resolve();
-	const fontFace = new FontFace(familyName(family), `url(${GSTATIC}${face.url})`, {
+	const fontFace = new FontFace(subtleFamilyName(family), `url(${GSTATIC}${face.url})`, {
 		weight: face.weight,
 		style: face.italic ? 'italic' : 'normal',
 	});

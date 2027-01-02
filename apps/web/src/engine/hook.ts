@@ -144,7 +144,7 @@ export function hookMotion(world: World, hook: Entity): HookMotion | null {
 	if (parts.some((part) => part.tag === 'keyframeTrack' && part.props.property === 'blur')) return 'drop';
 	const type = parts.find((part) => part.tag === 'animation' && part.props.phase !== 'out')?.props.type;
 	if (!parts.length) return 'none';
-	return ({ pop: 'pop', slideDown: 'slide', appearWord: 'words', fade: 'fade' } as Record<string, HookMotion>)[String(type)] ?? null;
+	return ({ snap: 'snap', pop: 'pop', slideDown: 'slide', appearWord: 'words', fade: 'fade' } as Record<string, HookMotion>)[String(type)] ?? null;
 }
 
 export function setHookMotion(world: World, hook: Entity, motion: HookMotion): void {

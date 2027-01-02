@@ -5,7 +5,7 @@
 // App-side pieces stay out: getLocalFonts needs window.queryLocalFonts, and font persistence is the
 // app's IndexedDB concern.
 
-import { WebFonts } from './fixtures';
+import { WebFonts, faceDescriptors } from './fixtures';
 import { FontStyle } from '../constants';
 import { Fonts } from '../traits';
 
@@ -71,8 +71,7 @@ export async function loadWebFont(
 		weight = weights.length > 1 ? `${weights[0]} ${weights[weights.length - 1]}` : weights[0];
 	}
 
-	// Every file here is upright: called italic, the browser wouldn't slant it.
-	const fontFace = new FontFace(family, source, { weight });
+	const fontFace = new FontFace(family, source, faceDescriptors(family, weight));
 
 	const key = `${font.source} ${font.weight}`;
 	const loading = new Promise((resolve, reject) => {

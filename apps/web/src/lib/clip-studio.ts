@@ -119,6 +119,7 @@ export function captionStyleOf(captions: Pick<ClipEdit["captions"], "style" | "o
  * and no two share a face, colours, case and box: that's how the Hook tab tells which one is on.
  */
 export const HOOK_LOOKS: { look: TextLookName; label: string }[] = [
+  { look: "streamer", label: msg("Streamer") },
   { look: "italic", label: msg("Italic") },
   { look: "headline", label: msg("Headline") },
   { look: "social", label: msg("Social") },
@@ -149,6 +150,7 @@ export const HOOK_LOOKS: { look: TextLookName; label: string }[] = [
   { look: "typewriter-box", label: msg("Typewriter") },
   { look: "heavy", label: msg("Bold") },
   { look: "punch", label: msg("Punch") },
+  { look: "yellow-caps", label: msg("Yellow caps") },
   { look: "yellow", label: msg("Yellow") },
   { look: "hook", label: msg("Gaming") },
   { look: "comic", label: msg("Comic") },
@@ -158,6 +160,7 @@ export const HOOK_LOOKS: { look: TextLookName; label: string }[] = [
 ];
 
 export const HOOK_MOTIONS: { id: HookMotion; label: string }[] = [
+  { id: "snap", label: msg({ message: "Snap", context: "animation" }) },
   { id: "drop", label: msg("Drop") },
   { id: "pop", label: msg("Pop") },
   { id: "slide", label: msg("Slide") },
@@ -229,7 +232,7 @@ export type ClipEdit = {
   heardTracks?: Record<string, { words: ClipWord[]; off?: string[] }>;
   /** `y`: its middle as a share of the frame, or null to sit clear of the layout's faces and UI. */
   /** `own`: a style the person made, in place of `look`. `font`: a face in place of the style's own. */
-  hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; own?: OwnStyle; font?: TextFont; color?: string | null; accent?: HookAccent; motion?: HookMotion; sounds?: boolean; volume?: number; voice?: HookVoice };
+  hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; own?: OwnStyle; font?: TextFont; color?: string | null; accent?: HookAccent; lead?: HookAccent; motion?: HookMotion; sounds?: boolean; volume?: number; voice?: HookVoice };
   title: string;
   caption: string;
   score: number | null;
@@ -790,6 +793,7 @@ export function postHook(clip: ClipEdit): PostHook | null {
     look: hookLookKey(hook),
     ...(hook.color ? { fill: hook.color } : {}),
     ...(hook.accent ? { accent: hook.accent } : {}),
+    ...(hook.lead ? { lead: hook.lead } : {}),
     motion: hookMotionOf(hook),
     ...(hook.sounds ? { sounds: true, ...(hook.volume !== undefined ? { volume: hook.volume } : {}) } : {}),
   };

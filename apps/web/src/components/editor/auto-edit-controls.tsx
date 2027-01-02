@@ -91,9 +91,10 @@ export function Choice<T extends string>(props: { label: string; options: readon
   );
 }
 
+const YELLOW = "#FFE14D";
 const COLORS: { color: string; label: string }[] = [
   { color: "#FFFFFF", label: msg("White") },
-  { color: "#FFE14D", label: msg("Yellow") },
+  { color: YELLOW, label: msg("Yellow") },
   { color: "#FF9F1C", label: msg("Orange") },
   { color: "#FF4B4B", label: msg("Red") },
   { color: "#FF2D87", label: msg("Pink") },
@@ -105,14 +106,16 @@ const COLORS: { color: string; label: string }[] = [
 
 const SWATCH = "relative size-6 shrink-0 rounded-md outline-none inset-ring-1 inset-ring-foreground/15 ring-offset-2 ring-offset-background focus-ring";
 
-export function Colors(props: { label: string; value: string; onChange(color: string): void }) {
+/** `yellow` replaces the row's own, for a slot whose usual color is another yellow. */
+export function Colors(props: { label: string; value: string; yellow?: string; onChange(color: string): void }) {
+  const colors = () => COLORS.map((row) => (props.yellow && row.color === YELLOW ? { ...row, color: props.yellow } : row));
   const is = (color: string) => color.toLowerCase() === props.value.toLowerCase();
-  const own = () => !COLORS.some(({ color }) => is(color));
+  const own = () => !colors().some(({ color }) => is(color));
   return (
     <Card>
       <span class="min-w-0 flex-1 truncate text-sm">{props.label}</span>
       <div role="radiogroup" aria-label={props.label} class="flex shrink-0 gap-2">
-        <For each={COLORS}>
+        <For each={colors()}>
           {({ color, label }) => <button type="button" role="radio" aria-checked={is(color)} aria-label={t(label)} title={t(label)} class={SWATCH} classList={{ "ring-2 ring-primary": is(color) }} style={{ "background-color": color }} onClick={() => props.onChange(color)} />}
         </For>
         <label title={t("Custom color")} class={cx(SWATCH, "grid cursor-pointer place-items-center bg-foreground/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary")} classList={{ "ring-2 ring-primary": own() }} style={own() ? { "background-color": props.value } : {}}>

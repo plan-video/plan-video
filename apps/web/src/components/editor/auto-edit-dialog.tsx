@@ -34,7 +34,7 @@ import { useOwnShots } from "@/engine/own-shots";
 import { mainVideo } from "@/engine/stream-layout";
 import { captionStyleName } from "@/engine/title-styles";
 import { captionTemplateOf, captionTemplatesFor, type CaptionTemplate } from "@/lib/caption-templates";
-import { EVERY_PART, PART_NEEDS, SHORT_PARTS, titleStyle, type KillHit, type ShortLooks, type ShortPace, type ShortPart, type ShortParts, type TitleLook } from "@/lib/clip-short";
+import { PART_NEEDS, SHORT_PARTS, titleStyle, USUAL_PARTS, type KillHit, type ShortLooks, type ShortPace, type ShortPart, type ShortParts, type TalkerTag, type TitleLook } from "@/lib/clip-short";
 import { HOOK_LOOKS, HOOK_MOTIONS, editorCaptionStyle, hookLookOf, hookMotionOf, type KillNames } from "@/lib/clip-studio";
 import { OWN_PICK, myTextStyles, ownPickOf } from "@/lib/clip-templates";
 import { cx } from "@/lib/cva";
@@ -81,8 +81,8 @@ const TABS: { id: TabId; label: string; icon: Component<{ class?: string }> }[] 
 ];
 
 /** Worth a first look; the rest are under All. */
-const FIRST_TITLES = ["heavy", "italic", "yellow", "white-box", "comic"];
-const FIRST_OPENINGS = ["swoosh", "cleanPunch", "flash", "shockwave", "riser"];
+const FIRST_TITLES = ["streamer", "heavy", "italic", "yellow-caps", "white-box", "comic"];
+const FIRST_OPENINGS = ["focus", "swoosh", "cleanPunch", "flash", "shockwave", "riser"];
 const FIRST_SOUNDS = ["boom", "pipe", "bonk", "fahhh", "airHorn"];
 const firstOnes = <T extends { id: string }>(all: readonly T[], ids: readonly string[]) => [...ids.flatMap((id) => all.find((item) => item.id === id) ?? []), ...all.filter(({ id }) => !ids.includes(id))];
 
@@ -117,10 +117,11 @@ const KILL_NAMES: { id: KillNames; label: string }[] = [
   { id: "players", label: msg("Players") },
   { id: "agents", label: msg("Agents") },
 ];
-const NONE = { id: "", label: msg("None") };
+const NONE = { id: "" as const, label: msg("None") };
+const TAGS: { id: TalkerTag | ""; label: string }[] = [NONE, { id: "name", label: msg("Name") }, { id: "picture", label: msg("With picture") }];
 const ONLY_LAYOUT = Object.fromEntries(SHORT_PARTS.map((part) => [part, part === "layout"])) as ShortParts;
 const MOST_TITLE = 80;
-const TITLE_COLOR = "#FFE14D";
+const TITLE_COLOR = "#FAE80C";
 
 type Style<T> = { id: string; name: string; wear: T };
 
@@ -137,7 +138,7 @@ export function AutoEditDialog(props: { ask: AutoEditAsk | null; onGo(parts: Sho
   const world = useWorld();
   // Still filled in as it fades out.
   const [ask, setAsk] = createSignal<AutoEditAsk | null>(null);
-  const [parts, setParts] = createSignal<ShortParts>(EVERY_PART);
+  const [parts, setParts] = createSignal<ShortParts>(USUAL_PARTS);
   /** Picked here, or for the last video. */
   const [picks, setPicks] = createSignal<StylePicks>({});
   const [layout, setLayout] = createSignal<string>();
@@ -171,8 +172,8 @@ export function AutoEditDialog(props: { ask: AutoEditAsk | null; onGo(parts: Sho
         setLayout(undefined);
         setPicks(finished(next) ? {} : lastStyles());
         // A part there's no choice about here mustn't read as one that was switched off.
-        const last = finished(next) ? EVERY_PART : lastParts();
-        setParts({ ...EVERY_PART, ...Object.fromEntries(next.offer.filter((part) => !next.locked?.includes(part)).map((part) => [part, last[part]])), ...given(next) });
+        const last = finished(next) ? USUAL_PARTS : lastParts();
+        setParts({ ...USUAL_PARTS, ...Object.fromEntries(next.offer.filter((part) => !next.locked?.includes(part)).map((part) => [part, last[part]])), ...given(next) });
         setAsk(next);
       },
     ),
@@ -263,12 +264,13 @@ export function AutoEditDialog(props: { ask: AutoEditAsk | null; onGo(parts: Sho
   const canLayOut = () => offered("layout") || (!!ask()?.video.drawn && ask()!.video.source.width > ask()!.video.source.height);
 
   const openings = firstOnes(HOOK_CAMERAS, FIRST_OPENINGS);
-  const opening = (from = picks()) => (parts().opening ? (picked(HOOK_CAMERAS, from.opening)?.id ?? picked(HOOK_CAMERAS, ask()?.has?.opening)?.id ?? "swoosh") : "");
+  const opening = (from = picks()) => (parts().opening ? (picked(HOOK_CAMERAS, from.opening)?.id ?? picked(HOOK_CAMERAS, ask()?.has?.opening)?.id ?? "focus") : "");
   const pace = () => picked(PACES, picks().pace)?.id ?? "normal";
   const hit = (from = picks()) => (isOn("zoom") ? (picked(HITS, from.hit)?.id ?? "zoom") : "none");
   // A riser builds up to a moment, so it would end well after the kill.
   const sounds = [NONE, ...firstOnes(SOUND_FX, FIRST_SOUNDS).filter(({ id }) => id !== "riser")];
   const sound = () => picked(sounds, picks().killSound)?.id ?? "";
+  const tag = (from = picks()) => picked(TAGS, from.tag)?.id || undefined;
   const gradeLook = (from = picks()) => from.grade ?? ask()?.has?.grade?.look ?? "";
   const grade = (from = picks()) => {
     const look = picked(LOOK_OPTIONS, gradeLook(from))?.id;
@@ -284,6 +286,7 @@ export function AutoEditDialog(props: { ask: AutoEditAsk | null; onGo(parts: Sho
       captions: { wear: captionWear(from), words, size: SIZE[sizeOf(captionSize)] },
       title: { ...title(from).wear, text: text(), color: titleColor(from), motion: titleMotion(from), size: titleSize(from) },
       opening: opening(from) || undefined,
+      tag: tag(from),
       kills: { hit: (hit(from) === "none" ? "zoom" : hit(from)) as KillHit, motion: picked(KILL_MOTIONS, killMotion)?.id, names: picked(KILL_NAMES, killNames)?.id, size: SIZE[sizeOf(killSize)], shine: !!killShine },
     } as ShortLooks;
   };
@@ -301,6 +304,7 @@ export function AutoEditDialog(props: { ask: AutoEditAsk | null; onGo(parts: Sho
       captions: { ...(picked(captionStyles(), captions) || captionColor ? { wear: captionWear() } : {}), ...(words ? { words } : {}), ...(captionSize && captionSize !== "medium" ? { size: all.captions!.size } : {}) },
       ...(retitled ? { title: all.title } : {}),
       ...(opening() && opening() !== has?.opening ? { opening: all.opening } : {}),
+      ...(all.tag ? { tag: all.tag } : {}),
       kills: { ...all.kills, ...(sound() ? { sound: sound() } : {}) },
     };
   };
@@ -445,7 +449,7 @@ export function AutoEditDialog(props: { ask: AutoEditAsk | null; onGo(parts: Sho
           <Cards>
             <Choice label={t("Size")} options={SIZES} value={titleSizeId()} onChange={(id) => pick("title", { titleSize: id })} />
           </Cards>
-          <Colors label={t("Highlight color")} value={titleColor() ?? TITLE_COLOR} onChange={(color) => pick("title", { titleColor: color })} />
+          <Colors label={t("Highlight color")} value={titleColor() ?? TITLE_COLOR} yellow={TITLE_COLOR} onChange={(color) => pick("title", { titleColor: color })} />
         </Section>
       </Show>
       <Section title={t("Opening")} trailing={more("opening", t("All openings"), t("Fewer openings"))}>
@@ -477,7 +481,9 @@ export function AutoEditDialog(props: { ask: AutoEditAsk | null; onGo(parts: Sho
         <Choice label={t("Words at once")} options={WORDS} value={picks().words ? String(picks().words) : "auto"} onChange={(id) => pick("captions", { words: Number(id) || undefined })} />
         <Choice label={t("Size")} options={SIZES} value={sizeOf(picks().captionSize)} onChange={(id) => pick("captions", { captionSize: id })} />
         {row("shake")}
-        {row("teammates")}
+        <Show when={offered("teammates")}>
+          <Choice label={t("Teammate names")} class="w-60" options={TAGS} value={(isOn("teammates") && tag()) || ""} onChange={(id) => pick("teammates", { tag: id || undefined }, { teammates: !!id })} />
+        </Show>
       </Cards>
     </Section>
   );

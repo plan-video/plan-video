@@ -12,11 +12,10 @@ import { mergeRanges, type TimeRange } from "@/lib/caption-edit";
 import { clipLength, toClipTime, withCuts, type Cut } from "@/lib/clip-cuts";
 import { clipOfUpload } from "@/lib/clip-uploads";
 import { clipKills, hookLookKey, hookMotionOf, newImageId, trimmed, type ClipEdit, type ClipImage, type ClipKill, type KillNames } from "@/lib/clip-studio";
-import { SWOOSH_SECONDS } from "@/lib/clip-visual-effects";
+import { USUAL_OPENING, USUAL_OPENING_SECONDS } from "@/lib/clip-visual-effects";
 import { t } from "@/lib/i18n";
 import { HOOK_SECONDS, HOOK_SIZE, hookAccentRange } from "@/lib/post-builder";
 import { isSiteSound, soundFx } from "@/lib/sound-fx";
-import { OPENINGS } from "@/engine/openings";
 
 import type { HookCameraId } from "@/engine/hook-camera";
 import type { KillfeedAnimation } from "@/engine/killfeed";
@@ -32,6 +31,11 @@ export const SHORT_PARTS = ["layout", "opening", "cuts", "captions", "shake", "t
 export type ShortPart = (typeof SHORT_PARTS)[number];
 export type ShortParts = Record<ShortPart, boolean>;
 export const EVERY_PART = Object.fromEntries(SHORT_PARTS.map((part) => [part, true])) as ShortParts;
+/** As nobody has chosen anything yet. Teammates are only named when asked for. */
+export const USUAL_PARTS: ShortParts = { ...EVERY_PART, teammates: false };
+/** How a teammate is named: in their agent's colour, or beside its picture. */
+export const TALKER_TAGS = ["name", "picture"] as const;
+export type TalkerTag = (typeof TALKER_TAGS)[number];
 
 /** The part each of these needs to have something to work on. */
 export const PART_NEEDS: Partial<Record<ShortPart, ShortPart>> = { shake: "captions", teammates: "captions", zoom: "kills" };
@@ -157,8 +161,8 @@ const FAST = 3;
 /** What's worth a title: fewer kills than this only with the one weapon. */
 const SEVERAL = 3;
 
-/** What happens in the clip, said by its kills alone: how many, and what's special about them. `accent` is the count. */
-export function shortTitle(kills: ClipKill[]): { text: string; accent: string } | null {
+/** What happens in the clip, said by its kills alone: how many, and what's special about them. `accent` is the count, `weapon` the one they were all made with. */
+export function shortTitle(kills: ClipKill[]): { text: string; accent: string; weapon?: string } | null {
   const own = kills.filter((kill) => !kill.enemyKill).sort((a, b) => a.at - b.at);
   const count = own.length;
   if (count < 2) return null;
@@ -175,12 +179,14 @@ export function shortTitle(kills: ClipKill[]): { text: string; accent: string } 
     ? fast ? t("*Ace* in {seconds} seconds", { seconds }) : weapon ? t("*Ace* with the {weapon}", { weapon }) : t("*Ace*")
     : fast ? t("*{count} kills* in {seconds} seconds", { count, seconds }) : weapon ? t("*{count} kills* with the {weapon}", { count, weapon }) : round ? t("*{count} kills* in one round", { count }) : t("*{count} kills*", { count });
   const [before = "", accent = "", after = ""] = said.split("*").map((part) => part.trim());
-  return { text: [before, accent, after].filter(Boolean).join("\n"), accent };
+  const text = [before, accent, after].filter(Boolean).join("\n");
+  return { text, accent, ...(weapon && text.includes(weapon) ? { weapon } : {}) };
 }
 
 /** There from the first frame, which is also the cover. */
-const TITLE: Pick<ClipEdit["hook"], "seconds" | "size" | "y" | "look" | "motion"> = { seconds: HOOK_SECONDS, size: HOOK_SIZE, y: null, look: "heavy", motion: "none" };
-const TITLE_ACCENT = "#FFE14D";
+const TITLE: Pick<ClipEdit["hook"], "seconds" | "size" | "y" | "look" | "motion"> = { seconds: HOOK_SECONDS, size: HOOK_SIZE, y: null, look: "streamer", motion: "snap" };
+const TITLE_ACCENT = "#FAE80C";
+const TITLE_LEAD = "#7CFDFC";
 /** It has to be read before the first kill takes its place. */
 const LEAST_TITLE_SECONDS = 1.2;
 
@@ -198,6 +204,7 @@ export type ShortLooks = {
   /** `text` in place of what the kills say. */
   title?: TitleLook & { text?: string; color?: string };
   opening?: HookCameraId;
+  tag?: TalkerTag;
   /** `sound`: a sound effect's id. */
   kills?: { hit?: KillHit; motion?: KillfeedAnimation; names?: KillNames; size?: number; shine?: boolean; sound?: string };
 };
@@ -215,9 +222,16 @@ const typedTitle = (text: string, color?: string) => {
   return { text: lines.join("\n"), accent: lines.length > 1 || color ? lines.at(-1)! : "" };
 };
 
+/** In the streamers' look what leads up to the highlight has a colour too: the kills' count before the weapon, or a start like "POV:". */
+function inTwoColors({ text, accent, weapon }: { text: string; accent: string; weapon?: string }): { accent: string; lead?: string } {
+  if (weapon) return { accent: weapon, lead: accent };
+  const lead = /^[^:\n]{1,16}:(?=\s)/.exec(text)?.[0];
+  return lead ? { accent: accent.startsWith(lead) ? accent.slice(lead.length).trim() : accent, lead } : { accent };
+}
+
 const OPENING = "opening:";
 
-/** How it opens: a title, unless it has one, and one quick zoom with its whoosh. `style`: the look the person's new clips start with. */
+/** How it opens: a title, unless it has one, and a picture that snaps into focus with a shine. `style`: the look the person's new clips start with. */
 function openShort(clip: ClipEdit, found: ClipKill[], parts: ShortParts, style: ClipLook["hook"] | undefined, { text, color }: NonNullable<ShortLooks["title"]>): void {
   const shown = clipKills(clip);
   const first = Math.min(...shown.map(({ start }) => start));
@@ -226,16 +240,18 @@ function openShort(clip: ClipEdit, found: ClipKill[], parts: ShortParts, style: 
   const title = parts.title && !clip.hook.on && (style?.on ?? true) ? (text?.trim() ? typedTitle(text, color) : written()) : null;
   if (title) {
     clip.short!.hook = clip.hook;
-    clip.hook = { ...(style ?? TITLE), on: true, text: title.text, ...(title.accent ? { accent: { text: title.accent, color: color ?? TITLE_ACCENT } } : {}) };
+    const hook = { ...(style ?? TITLE), on: true, text: title.text };
+    const { accent, lead } = hook.look === TITLE.look && !("own" in hook && hook.own) ? inTwoColors(title) : { accent: title.accent, lead: undefined };
+    clip.hook = { ...hook, ...(accent ? { accent: { text: accent, color: color ?? TITLE_ACCENT } } : {}), ...(lead ? { lead: { text: lead, color: TITLE_LEAD } } : {}) };
     // A look whose own colours leave no room for an accent takes the colour itself.
     if (color && !hookAccentRange(getTextLook(hookLookKey(clip.hook))!, clip.hook)) clip.hook.color = color;
   }
-  const opens = clip.start + SWOOSH_SECONDS;
-  if (!parts.opening || first < SWOOSH_SECONDS || (clip.hook.on && clip.hook.sounds && hookMotionOf(clip.hook) === "drop") || clip.visuals?.some((effect) => effect.at < opens && effect.at + effect.seconds > clip.start)) return;
-  const { sounds, freeSounds } = OPENINGS.find((opening) => opening.id === "swoosh")!;
-  const { id: sound, volume } = (sounds.every(({ id }) => isSiteSound(id)) ? sounds : freeSounds)[0]!;
-  clip.visuals = [...(clip.visuals ?? []), { id: `${OPENING}zoom`, kind: "swoosh", at: clip.start, seconds: SWOOSH_SECONDS, strength: "medium" }];
-  clip.effects = [...(clip.effects ?? []), { id: `${OPENING}sound`, at: clip.start, volume: Math.round(10 ** (volume / 20) * 100) / 100, sound, seconds: soundFx(sound).seconds }];
+  const opens = clip.start + USUAL_OPENING_SECONDS;
+  if (!parts.opening || first < USUAL_OPENING_SECONDS || (clip.hook.on && clip.hook.sounds && hookMotionOf(clip.hook) === "drop") || clip.visuals?.some((effect) => effect.at < opens && effect.at + effect.seconds > clip.start)) return;
+  const { sounds, freeSounds } = USUAL_OPENING;
+  const { id: sound, volume, end } = (sounds.every(({ id }) => isSiteSound(id)) ? sounds : freeSounds)[0]!;
+  clip.visuals = [...(clip.visuals ?? []), { id: `${OPENING}zoom`, kind: "focus", at: clip.start, seconds: USUAL_OPENING_SECONDS, strength: "medium" }];
+  clip.effects = [...(clip.effects ?? []), { id: `${OPENING}sound`, at: clip.start, volume: Math.round(10 ** (volume / 20) * 100) / 100, sound, seconds: end ?? soundFx(sound).seconds }];
 }
 
 /** Makes the clip a finished short from what was read off it. Made again, it starts over from the clip as it was. */

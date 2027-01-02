@@ -44,6 +44,7 @@ export const ANIMATION_GROUPS: AnimationGroup[] = [
       { name: "shrink", label: msg("Shrink") },
       { name: "pop", label: msg("Pop") },
       { name: "bounce", label: msg("Bounce") },
+      { name: "snap", label: msg({ message: "Snap", context: "animation" }), duration: 0.5 },
       { name: "spin", label: msg("Spin") },
       { name: "twist", label: msg("Twist") },
     ],

@@ -5845,5 +5845,11 @@
   "Some categories": "一部のカテゴリー",
   "Pick a channel": "チャンネルを選ぶ",
   "Connect another": "別のチャンネルを接続",
-  "Pick whose new streams go up on YouTube once they end, without you opening VOD Studio. Each one counts as one of your plan's streams.": "終了した新しい配信をYouTubeに自動で公開する配信者を選びます。VOD Studioを開く必要はありません。1回の配信につき、プランの配信数を1つ使います。"
+  "Pick whose new streams go up on YouTube once they end, without you opening VOD Studio. Each one counts as one of your plan's streams.": "終了した新しい配信をYouTubeに自動で公開する配信者を選びます。VOD Studioを開く必要はありません。1回の配信につき、プランの配信数を1つ使います。",
+  "With picture": "画像つき",
+  "animation\u0004Snap": "スナップ",
+  "Side blur": "横ぼかし",
+  "opening\u0004Focus": "ピント合わせ",
+  "Streamer": "ストリーマー",
+  "Yellow caps": "黄色の大文字"
 }

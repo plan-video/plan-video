@@ -52,6 +52,7 @@ import {
   Tool,
   ToolType,
   WebFonts,
+  faceDescriptors,
   getWebFonts,
   isCaption,
   isText,
@@ -390,7 +391,7 @@ export function FontDropdown(props: FontDropdownProps) {
     if (document.visibilityState !== 'visible') return;
     for (const family of Object.keys(WebFonts)) {
       const config = WebFonts[family as keyof typeof WebFonts];
-      const face = new FontFace(family, `url(${config.url})`, { weight: '400' });
+      const face = new FontFace(family, `url(${config.url})`, faceDescriptors(family, '400'));
       face.load().then((f) => document.fonts.add(f)).catch(() => { });
     }
   });

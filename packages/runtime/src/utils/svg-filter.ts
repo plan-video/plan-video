@@ -82,6 +82,17 @@ export function rgbSplitFilter(pixels: number): string | null {
 	});
 }
 
+/** Smeared left and right by `radius` canvas pixels, up and down left sharp. */
+export function sideBlurFilter(radius: number): string | null {
+	const blur = Math.round(radius * 2) / 2;
+	if (blur < 0.5) return null;
+	return svgFilterUrl(`side-blur:${blur}`, (filter) => {
+		filter.setAttribute('x', '-15%');
+		filter.setAttribute('width', '130%');
+		primitive(filter, 'feGaussianBlur', { in: 'SourceGraphic', stdDeviation: `${blur} 0` });
+	});
+}
+
 /** The highlights, blurred by `radius` canvas pixels and screened back over the frame. */
 export function glowFilter(radius: number): string | null {
 	const blur = Math.round(radius * 2) / 2;

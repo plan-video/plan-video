@@ -33,6 +33,8 @@ export interface CaptionDecoder {
 	/** When words are on screen, in transcript seconds; spans may overlap. */
 	shownSpans(world: World, entity: Entity): Array<[number, number]>;
 	draw(world: World, entity: Entity): void;
+	/** How tall the words on screen are, for a style that draws itself instead of laying out the caption's text; null while none are. */
+	shownHeight?(world: World, entity: Entity): number | null;
 	reload(): Promise<void>;
 	/** The author's `words`, `chars` and `linger`; what is unset is the preset's. */
 	pacing: CaptionPacing;

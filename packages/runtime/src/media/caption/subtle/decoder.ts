@@ -10,7 +10,7 @@ import { captionFrame, placeCaption } from '../position';
 import { resolveTranscript } from '../utils';
 import { baseFontSize } from './engine';
 import { pageAt } from './pages';
-import { loadStyleFonts, paintSubtlePage, subtlePages } from './style';
+import { loadStyleFonts, paintSubtlePage, subtleLayout, subtlePages } from './style';
 
 import type { Entity, World } from 'koota';
 import type { Asset, WordGroup } from '@plan.video/assets';
@@ -131,6 +131,15 @@ export class SubtleCaptionDecoder implements CaptionDecoder {
 		const frame = this.frameOf(world, entity);
 		if (!frame || !this.ready) return [];
 		return this.pages(frame.W > frame.H).map((page) => [page.startMs / 1000, page.endMs / 1000]);
+	}
+
+	public shownHeight(world: World, entity: Entity): number | null {
+		const frame = this.frameOf(world, entity);
+		if (!frame || !this.ready) return null;
+		const wide = frame.W > frame.H;
+		const pages = this.pages(wide);
+		const page = pages[pageAt(pages, this.time * 1000)];
+		return page ? subtleLayout(this.style, this.styleFor(world, entity), { ...frame, fps: 30, wide, unit: 1 }, page).blockH : null;
 	}
 
 	public seekTo(_world: World, _entity: Entity, relativeTime: number): void {

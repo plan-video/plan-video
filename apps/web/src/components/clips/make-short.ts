@@ -2,28 +2,46 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { loadStyleFonts, subtleFamilyName, SUBTLE_STYLES, type SubtleStyleName, type TextLook } from "@plan.video/runtime";
 import { unwrap } from "solid-js/store";
 
 import { findTalksInFile } from "@/engine/voice-scan";
-import { makeShort, shortNeeds, titleStyle, undoShort, type ShortParts, type ShortRead, type TalkerPicture } from "@/lib/clip-short";
-import { type ClipEdit, type ClipKill } from "@/lib/clip-studio";
+import { makeShort, shortNeeds, TALKER_TAGS, titleStyle, undoShort, type ShortParts, type ShortRead, type TalkerPicture, type TalkerTag } from "@/lib/clip-short";
+import { captionStyleOf, type ClipEdit, type ClipKill } from "@/lib/clip-studio";
 import { isUploads } from "@/lib/clip-uploads";
 import { cameraIsTheStream } from "@/lib/facecam-find";
 import { inGuestMode } from "@/lib/guest";
+import { lastStyles } from "@/lib/short-choice";
 import { findsHighlights, type StreamVideo } from "@/lib/stream-clips";
 import { talkerTag } from "@/lib/talker-tag";
 
+import type { CaptionTemplate } from "@/lib/caption-templates";
 import type { VoiceRead } from "@/lib/voice-read";
 
+import { fontReady, styleLook } from "./clip-canvas";
 import { readClipKills } from "./clip-killfeed-tab";
 import { listenToClip } from "./clip-listen";
 import { clipMedia } from "./clip-media";
 import { templateForNewClips } from "./clip-templates";
 
-/** The name tag of everyone who talks. */
-export async function talkerPictures(talks: ShortRead["talks"]): Promise<Map<string, TalkerPicture>> {
+/** How a name over captions like `wear` is written, its font loaded. */
+async function tagLook(wear: Pick<CaptionTemplate, "look" | "preset">): Promise<TextLook> {
+  const look = styleLook(wear);
+  const drawn = !wear.look && wear.preset in SUBTLE_STYLES ? SUBTLE_STYLES[wear.preset as SubtleStyleName] : null;
+  if (!drawn) {
+    await fontReady(look);
+    return look;
+  }
+  await loadStyleFonts(drawn);
+  const { font, case: letters } = drawn.style;
+  return { ...look, font: subtleFamilyName(font.family), weight: font.weight, italic: font.italic, textCase: letters === "sentence" ? undefined : letters };
+}
+
+/** The name tag of everyone who talks, in the font of the captions, which look like `wear`. */
+export async function talkerPictures(talks: Pick<ShortRead["talks"][number], "agent">[], wear: Pick<CaptionTemplate, "look" | "preset">, tag: TalkerTag = TALKER_TAGS[0]): Promise<Map<string, TalkerPicture>> {
   const agents = [...new Set(talks.map((talk) => talk.agent))];
-  const tags = await Promise.all(agents.map(talkerTag));
+  const look = await tagLook(wear);
+  const tags = await Promise.all(agents.map((agent) => talkerTag(agent, tag, look)));
   return new Map(agents.flatMap((agent, i) => (tags[i] ? [[agent, tags[i]] as const] : [])));
 }
 
@@ -70,7 +88,7 @@ export async function shortOf(video: StreamVideo, clip: ClipEdit, parts: ShortPa
     talks: talks.map((talk) => ({ ...talk, start: talk.start - loaded.at(0), end: talk.end - loaded.at(0) })),
     camera: cameraIsTheStream(source.game ?? ""),
   };
-  const pictures = await talkerPictures(talks).catch(without("talkers", new Map<string, TalkerPicture>()));
+  const pictures = await talkerPictures(parts.teammates ? talks : [], captionStyleOf(whole.captions), TALKER_TAGS.find((tag) => tag === lastStyles().tag)).catch(without("talkers", new Map<string, TalkerPicture>()));
   signal.throwIfAborted();
   return (edit) => {
     heard?.(edit);

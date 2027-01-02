@@ -40,7 +40,7 @@ const wideFootage = (world: World, scene: Entity) =>
 	})?.entity;
 
 const LENGTHS = new Set(['x', 'y', 'width', 'height', 'fontSize', 'letterSpacing', 'blur', 'offsetX', 'offsetY']);
-const FILTERS = new Set(['blur', 'glow', 'rgbSplit']);
+const FILTERS = new Set(['blur', 'sideBlur', 'glow', 'rgbSplit']);
 
 /** The same look on a frame `by` times the size. */
 function scaled<T extends CaptionLook>(look: T, by: number): T {

@@ -186,6 +186,15 @@ export function poseAnimation(pose: AnimationPose, type: AnimationType | undefin
 			pose.scaleY = scale;
 			break;
 		}
+		case AnimationType.SNAP: {
+			const t = phase === AnimationPhase.OUT ? 1 - clamp01(progress) : clamp01(progress);
+			const scale = sampleEven(SNAP_SCALES, t);
+			pose.scaleX = scale;
+			pose.scaleY = scale;
+			pose.blur = sampleEven(SNAP_BLURS, t);
+			pose.opacity *= sampleEven(SNAP_OPACITIES, t);
+			break;
+		}
 		// The rest are made to loop: each is at rest at 0 and 1 and adds to the pose, so it rides on an in or out.
 		case AnimationType.FLOAT: {
 			pose.offsetY -= 14 * Math.sin(TAU * progress);
@@ -233,6 +242,18 @@ export function poseAnimation(pose: AnimationPose, type: AnimationType | undefin
 			break;
 		}
 	}
+}
+
+/** Measured off a title on TikTok, each thirtieth of a second of the half second it takes: past full size, under it, then at rest. */
+const SNAP_SCALES = [0.8, 0.975, 1.055, 1.09, 1.05, 0.995, 0.97, 0.96, 0.965, 0.985, 1.005, 1.01, 1.01, 1.005, 1, 1];
+const SNAP_BLURS = [7, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const SNAP_OPACITIES = [0.6, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+
+/** `values`, evenly spread from 0 to 1, at `t`. */
+function sampleEven(values: readonly number[], t: number): number {
+	const at = t * (values.length - 1);
+	const from = Math.min(values.length - 2, Math.floor(at));
+	return lerp(values[from]!, values[from + 1]!, at - from);
 }
 
 const TAU = Math.PI * 2;

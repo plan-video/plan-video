@@ -64,6 +64,7 @@ Open **Text & captions** → **Hook** and pick how the video starts under **Open
 
 These last a second or two and move the whole picture:
 
+- **Focus:** starts bright, blurred and zoomed in, and snaps into focus with a bright anime shine.
 - **Flash**, **Whiteout** and **Click:** a camera flash, a longer one, and a quick dip to black.
 - **Clean punch**, **Swoosh** and **Silent punch:** starts zoomed in and settles. **Silent punch** makes no sound.
 - **Shockwave:** a big zoom with a hard shake.

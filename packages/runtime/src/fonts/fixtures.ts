@@ -109,6 +109,12 @@ export const WebFonts = {
 		weights: ['200', '300', '400', '500', '600', '700', '800', '900'],
 		url: 'https://fonts.gstatic.com/s/unbounded/v12/Yq6W-LOTXCb04q32xlpwu8ZfvRIkSQ.woff2',
 	},
+	// Roboto Flex at its widest: the file holds every width, and only the face can ask for one.
+	'Roboto Flex Wide': {
+		stretch: '151%',
+		weights: ['400', '500', '600', '700', '800', '900'],
+		url: 'https://fonts.gstatic.com/s/robotoflex/v31/NaNNepOXO_NexZs0b5QrzlOHb8wCikXpYqmZsWI-__OGbt8jZktqc2V3Zs0KvDLdBP8SBZtOs2IifRuUZQMsPJtUsR4DEK6cULNeUx9XgTnH37Ha_FIAp4Fm0PP1hw45DntW2x0wZGzhPmr1YNMYKYn9_1IQXGwJAiUJVUMdN5YUW4O8HtSoXjC1z3QSabshNFVe3e0O5j3ZjrZCu23Qd6u4OPFu02G5.woff2',
+	},
 	'Archivo Black': {
 		weights: ['400'],
 		url: 'https://fonts.gstatic.com/s/archivoblack/v23/HTxqL289NzCGg4MzN6KJ7eW6CYyF_jzx13E.woff2',
@@ -151,6 +157,12 @@ export const WebFonts = {
 		url: 'https://fonts.gstatic.com/s/specialelite/v20/XLYgIZbkc4JPUL5CVArUVL0ntnAOSFNuQsI.woff2',
 	},
 } as const;
+
+/** What a face of this family is loaded with. Every file here is upright: called italic, the browser wouldn't slant it. */
+export const faceDescriptors = (family: string, weight: string): FontFaceDescriptors => {
+	const config = Object.hasOwn(WebFonts, family) ? WebFonts[family as keyof typeof WebFonts] : null;
+	return config && 'stretch' in config ? { weight, stretch: config.stretch } : { weight };
+};
 
 export const FONT_WEIGHTS = {
 	'100': 'Thin',

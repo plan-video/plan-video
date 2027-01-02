@@ -4,13 +4,13 @@
 
 import { expect, test } from "vitest";
 
-import { EVERY_PART } from "@/lib/clip-short";
+import { USUAL_PARTS } from "@/lib/clip-short";
 import { HOOK_LOOKS, HOOK_MOTIONS, findCaptionStyle } from "@/lib/clip-studio";
 import { SHORT_STYLES, inStyle, styleOf } from "@/lib/short-styles";
 import { isSoundFxId } from "@/lib/sound-fx";
 
 const byId = (id: string) => SHORT_STYLES.find((style) => style.id === id)!;
-const usual = { picks: {}, parts: EVERY_PART };
+const usual = { picks: {}, parts: USUAL_PARTS };
 
 test("every style is made of things there are", () => {
   for (const { id, picks } of SHORT_STYLES) {
@@ -31,15 +31,15 @@ test("each is known again once it's on, and no longer once something in it is ch
 });
 
 test("a style takes over the whole look, and leaves the cuts, the layout and whose names are shown", () => {
-  const now = { picks: { pace: "tight", killNames: "agents", killSound: "boom", grade: "noir" }, parts: { ...EVERY_PART, cuts: false, captions: false } };
+  const now = { picks: { pace: "tight", killNames: "agents", tag: "name", killSound: "boom", grade: "noir" }, parts: { ...USUAL_PARTS, teammates: true, cuts: false, captions: false } };
   const movie = inStyle(byId("movie"), now);
-  expect(movie.picks).toEqual({ ...byId("movie").picks, pace: "tight", killNames: "agents" });
-  expect(movie.parts).toMatchObject({ cuts: false, captions: true, shake: false, zoom: false });
+  expect(movie.picks).toEqual({ ...byId("movie").picks, pace: "tight", killNames: "agents", tag: "name" });
+  expect(movie.parts).toMatchObject({ teammates: true, cuts: false, captions: true, shake: false, zoom: false });
   expect(styleOf(movie)?.id).toBe("movie");
 });
 
 test("what a video has of its own doesn't count against the style", () => {
-  const now = { picks: {}, parts: { ...EVERY_PART, opening: false } };
+  const now = { picks: {}, parts: { ...USUAL_PARTS, opening: false } };
   expect(styleOf(now)).toBeUndefined();
   expect(styleOf(now, ["opening"])?.id).toBe("classic");
 });

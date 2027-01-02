@@ -156,7 +156,7 @@ export function OpeningTile(props: TileProps & { camera: HookCamera }) {
     const next = keys.findIndex(([at]) => at > time);
     const [from, to] = next < 1 ? [keys.at(-1)!, keys.at(-1)!] : [keys[next - 1]!, keys[next]!];
     const scale = to[0] > from[0] ? from[1] + ((to[1] - from[1]) * (time - from[0])) / (to[0] - from[0]) : to[1];
-    return { scale, light: 1, x: 0, y: 0, turn: 0 };
+    return { scale, light: 1, smear: 0, x: 0, y: 0, turn: 0 };
   };
   const rest = () => {
     const { opening } = props.camera;
@@ -171,9 +171,9 @@ export function OpeningTile(props: TileProps & { camera: HookCamera }) {
       label={t(props.camera.label)}
       draw={(_ctx, width, height, draw, time) => {
         const at = time === null ? rest() : time - FROM;
-        const { scale, light, x, y, turn } = at < 0 ? poseAt(Infinity) : poseAt(at);
+        const { scale, light, smear, x, y, turn } = at < 0 ? poseAt(Infinity) : poseAt(at);
         const before = at >= 0 && at < (props.camera.opening?.rewind ?? 0);
-        draw(before ? 1 : 0, { scale, brightness: light, dx: x * width, dy: y * height, rotate: (turn * Math.PI) / 180 });
+        draw(before ? 1 : 0, { scale, brightness: light, blur: (smear * width) / 1080 / 2, dx: x * width, dy: y * height, rotate: (turn * Math.PI) / 180 });
       }}
     />
   );

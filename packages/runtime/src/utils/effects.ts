@@ -9,7 +9,7 @@ import { getFilterScale } from '../queries/camera';
 import { adjustingLayers } from '../systems/transform';
 import { getParentNode } from '../queries/hierarchy';
 import { gradeFilter } from './grade';
-import { glowFilter, rgbSplitFilter } from './svg-filter';
+import { glowFilter, rgbSplitFilter, sideBlurFilter } from './svg-filter';
 
 import type { Entity, World } from 'koota';
 
@@ -58,6 +58,7 @@ export function effectFilter(world: World, sub: Entity): string | null {
 		return clamped > EPSILON ? `sepia(${clamped})` : null;
 	}
 	if (type === EffectType.RGB_SPLIT) return rgbSplitFilter(Math.max(0, value) * getFilterScale(world));
+	if (type === EffectType.SIDE_BLUR) return sideBlurFilter(Math.max(0, value) * getFilterScale(world));
 	if (type === EffectType.GLOW) return glowFilter(Math.max(0, value) * getFilterScale(world));
 	return null;
 }

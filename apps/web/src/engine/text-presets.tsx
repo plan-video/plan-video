@@ -68,8 +68,10 @@ export type TextStyle = LookSample & { id: TextLookId };
 /** The caption looks, in the order the pickers show them, two to a row. */
 export const TEXT_STYLES: TextStyle[] = ([
 	{ id: 'commentary', name: msg('Commentary'), sample: msg('Each time') },
+	{ id: 'streamer', name: msg('Streamer'), sample: msg('Each time') },
 	{ id: 'hook', name: msg('Hook'), sample: msg('The hook.') },
 	{ id: 'punch', name: msg('Punch'), sample: msg('Watch this') },
+	{ id: 'yellow-caps', name: msg('Yellow caps'), sample: msg('No way') },
 	{ id: 'yellow', name: msg('Yellow'), sample: msg('No way') },
 	{ id: 'glow', name: msg('Glow'), sample: msg('Shine') },
 	{ id: 'neon', name: msg('Neon'), sample: msg('Let it bloom.') },

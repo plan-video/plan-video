@@ -78,6 +78,17 @@ describe('looping motions', () => {
 		expect(steps.filter((step) => step < 0.001)).toEqual([]);
 	});
 
+	it('snaps a title in past its size, and leaves it at rest', () => {
+		const at = (progress: number) => {
+			const pose = rest();
+			poseAnimation(pose, AnimationType.SNAP, AnimationPhase.IN, progress, '');
+			return pose;
+		};
+		expect(at(0).scaleX).toBeLessThan(1);
+		expect(at(3 / 15).scaleX).toBeGreaterThan(1.05);
+		expect(at(1)).toEqual(rest());
+	});
+
 	it('adds to an in animation it overlaps rather than replacing it', () => {
 		const pose = rest();
 		poseAnimation(pose, AnimationType.POP, AnimationPhase.IN, 0.3, '');

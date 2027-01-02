@@ -6,12 +6,12 @@
 // project, the captions' look and the hook. The project itself renders the final video.
 
 import { cubicBezier } from "animejs";
-import { AnimationPhase, AnimationType, NEUTRAL_GRADE, Token, WebFonts, drawText, emojiReady, getTextLook, glowFilter, gradeFilterUrl, poseAnimation, textBoxes, type AnimationPose, type GradeValues, type TextLook } from "@plan.video/runtime";
+import { AnimationPhase, AnimationType, NEUTRAL_GRADE, Token, WebFonts, drawText, emojiReady, faceDescriptors, getTextLook, glowFilter, sideBlurFilter, gradeFilterUrl, poseAnimation, textBoxes, type AnimationPose, type GradeValues, type TextLook } from "@plan.video/runtime";
 
 import { chatBoxArea, chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat, paintChatBox } from "@/lib/clip-chat-messages";
 import { PLAIN_CAPTIONS, clipPictures, captionStyleOf, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookKey, hookMotionOf, killMotion, killPlace, postGrade, postHook, postVisuals, type ClipCaptionStyle, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
-import { CAPTION_SHAKE_SECONDS, HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, captionHalf, tagRoom, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsClearOfKills, captionsPlace, dropKeys, tagBox, hookAccentRange, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type HookKey, type KillBox, type KillFrame, type PictureIn, type PictureLoop, type PictureOut, type PostLines, restyledLook } from "@/lib/post-builder";
+import { CAPTION_SHAKE_SECONDS, HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, captionHalf, tagRoom, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsClearOfKills, captionsPlace, dropKeys, tagBox, hookAccents, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type HookKey, type KillBox, type KillFrame, type PictureIn, type PictureLoop, type PictureOut, type PostLines, restyledLook } from "@/lib/post-builder";
 import { TAG_HEIGHT } from "@/lib/talker-tag";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, layoutLines, slotView, type Box, type Slot } from "@/lib/stream-layouts";
 import { bakeKey, bakePicture, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
@@ -48,8 +48,7 @@ export function fontReady(look: Pick<TextLook, "font" | "weight">): Promise<void
   if (!pending) {
     const source = Object.hasOwn(WebFonts, look.font) ? WebFonts[look.font as keyof typeof WebFonts] : null;
     if (!source) return loadOwnFonts();
-    // Every file here is upright: called italic, the browser wouldn't slant it.
-    const face = new FontFace(look.font, `url(${source.url})`, { weight: String(look.weight) });
+    const face = new FontFace(look.font, `url(${source.url})`, faceDescriptors(look.font, String(look.weight)));
     pending = face.load().then((loaded) => void document.fonts.add(loaded)).catch(() => {});
     loading.set(key, pending);
   }
@@ -57,7 +56,7 @@ export function fontReady(look: Pick<TextLook, "font" | "weight">): Promise<void
 }
 
 /** How a caption style's words look; one without a look of its own is plain white. */
-export const styleLook = (style: ClipCaptionStyle): TextLook => (style.look && getTextLook(style.look)) || PLAIN_CAPTIONS;
+export const styleLook = (style: Pick<ClipCaptionStyle, "look">): TextLook => (style.look && getTextLook(style.look)) || PLAIN_CAPTIONS;
 
 export const captionLook = (clip: ClipEdit): TextLook => styleLook(captionStyleOf(clip.captions));
 
@@ -398,18 +397,24 @@ function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, s
     });
   const pop = motion === "pop" ? popScale(time) : 1;
   ctx.scale(pop, pop);
+  if (motion === "snap" && time < comeIn) {
+    const pose: AnimationPose = { opacity: 1, volume: 0, scaleX: 1, scaleY: 1, rotation: 0, offsetX: 0, offsetY: 0, blur: 0, chars: "" };
+    poseAnimation(pose, AnimationType.SNAP, AnimationPhase.IN, time / comeIn, "");
+    ctx.scale(pose.scaleX, pose.scaleY);
+    ctx.globalAlpha = alpha * pose.opacity;
+    if (pose.blur > 0) ctx.filter = `blur(${pose.blur * scale}px)`;
+  }
   const colors = hookColors(look, hook.color);
   const ys = lines.map((_, row) => (row - (lines.length - 1) / 2) * leading);
   if (colors.box) paintBoxes(ctx, lines.map((line) => line.join(" ")), ys, size, colors.box, look.shadows);
   lines.forEach((line, row) => paintText(ctx, line.join(" "), 0, ys[row]!, look, size, colors.fill));
-  const accent = hookAccentRange(look, placed);
-  if (accent) {
+  for (const accent of hookAccents(look, placed)) {
     const wordsIn = (part: string) => part.split(/\s+/).filter(Boolean).length;
     const from = wordsIn(text.slice(0, accent.start));
     const to = from + wordsIn(text.slice(accent.start, accent.end));
     let index = 0;
     ctx.textAlign = "left";
-    ctx.fillStyle = placed.accent!.color;
+    ctx.fillStyle = accent.color;
     lines.forEach((line, row) => {
       const [first, last] = [Math.max(0, from - index), Math.min(line.length, to - index)];
       index += line.length;
@@ -1070,8 +1075,9 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
       ctx.clip();
       if (slot.blur) ctx.filter = `${filters} blur(${Math.max(1, slot.blur * scale)}px)`.trim();
       else ctx.imageSmoothingQuality = "high";
-      const lit = hit && hit.light !== 1 ? hit : null;
-      if (lit && "filter" in ctx) ctx.filter = [ctx.filter === "none" ? "" : ctx.filter, `brightness(${lit.light})`, `blur(${lit.soft * scale}px)`, glowFilter(lit.bloom * scale) ?? ""].filter(Boolean).join(" ");
+      const light = (hit?.light ?? 1) * (pose?.light ?? 1);
+      const lit = light !== 1 || pose?.smear ? { light, soft: hit?.soft ?? 0, bloom: hit?.bloom ?? 0, smear: pose?.smear ?? 0 } : null;
+      if (lit && "filter" in ctx) ctx.filter = [ctx.filter === "none" ? "" : ctx.filter, `brightness(${lit.light})`, `blur(${lit.soft * scale}px)`, sideBlurFilter(lit.smear * scale) ?? "", glowFilter(lit.bloom * scale) ?? ""].filter(Boolean).join(" ");
       const draw = () => ctx.drawImage(source, shown.x, shown.y, shown.width, shown.height, box.x, box.y, box.width, box.height);
       draw();
       if (lit && lit.light > 1 && !("filter" in ctx)) {

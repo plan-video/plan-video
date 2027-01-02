@@ -5,7 +5,7 @@
 // What Auto-edit does to the open video, each part on its own, so it can be watched happening.
 
 import { authoredElement, authoredTree, renderAuthored } from '@plan.video/reconciler';
-import { AssetId, Cache, Caption, Chars, Computed, FrameRate, Geometry, GeometryType, Grade, Library, Name, Size, getEntityBounds, getEntityTree, getSceneAncestor, getSourceFailure, isGenerating, resolveTranscript, store, textCaretLines } from '@plan.video/runtime';
+import { AssetId, Cache, Caption, Chars, Computed, FrameRate, Geometry, GeometryType, Grade, Library, Name, Position, Size, getEntityBounds, getEntityTree, getSceneAncestor, getSourceFailure, isGenerating, resolveCaptionDecoder, resolveTranscript, store, textCaretLines } from '@plan.video/runtime';
 
 import { templateForNewClips } from '@/components/clips/clip-templates';
 import { clipImageFiles } from '@/components/clips/clip-actions';
@@ -222,11 +222,13 @@ export async function captionedWords(world: World, scene: Entity): Promise<ClipE
 	return transcript.flatMap((segment) => segment.words).map((word) => ({ ...word, start: word.start + origin, end: word.end + origin }));
 }
 
-/** Half the height of the caption on screen, on the 1920 frame; null for a style that draws its own. */
+/** Half the height of the caption on screen, on the 1920 frame; null while there's none. */
 export function shownCaptionHalf(world: World, scene: Entity): number | null {
 	const caption = sceneCaption(world, scene);
-	const lines = caption ? textCaretLines(world, caption) : [];
-	return lines.length ? (lines.reduce((sum, line) => sum + line.height, 0) / 2) / frameOf(scene).scale : null;
+	if (!caption) return null;
+	const decoder = resolveCaptionDecoder(world, caption);
+	const height = decoder?.shownHeight ? decoder.shownHeight(world, caption) : textCaretLines(world, caption).reduce((sum, line) => sum + line.height, 0);
+	return height ? height / 2 / frameOf(scene).scale : null;
 }
 
 const captionSize = (world: World, scene: Entity): number => {
@@ -241,7 +243,15 @@ function captionPlace(world: World, scene: Entity, kills: Box[], half: number, o
 	if (!caption || !scene.has(Size)) return { now: null, clear: null };
 	const { scale } = frameOf(scene);
 	const props = authoredElement(caption)?.props ?? {};
-	const now = props.verticalAlign === 'center' ? LAYOUT_HEIGHT / 2 + Number(props.offsetY ?? 0) / scale : null;
+	const centred = props.verticalAlign === 'center' && typeof props.y !== 'number';
+	if (!centred && !fresh) {
+		// Dragged somewhere, or still where their style puts them: they stay, and what goes with them goes by where that is.
+		const computed = store(world, Computed);
+		const at = caption.get(Position)?.y;
+		const shown = at === undefined ? null : (at + Number(props.offsetY || 0) + (computed.height[caption.id()] ?? 0) / 2) / scale;
+		return { now: shown, clear: shown };
+	}
+	const now = centred ? LAYOUT_HEIGHT / 2 + Number(props.offsetY ?? 0) / scale : null;
 	const slots = slotsOf(world, scene);
 	const usual = captionsAt(slots);
 	// Ones nobody has moved go where the layout wants them, under a title it's getting.
@@ -367,7 +377,7 @@ export async function shortPieces(world: World, scene: Entity, made: ClipEdit, f
 		Object.assign(hook.props, sized({ x, y: middle, width, height: 0 }), { height });
 		hook.props.y = Math.round(middle * scale - height / 2);
 	}
-	const usual = made.visuals?.some(({ kind }) => kind === 'swoosh') && !sceneHookCamera(world) && !hasHookSounds(world) ? 'swoosh' : undefined;
+	const usual = made.visuals?.some(({ kind }) => kind === 'focus') && !sceneHookCamera(world) && !hasHookSounds(world) ? 'focus' : undefined;
 	const camera = HOOK_CAMERAS.find(({ id }) => id === (opening ?? usual));
 	if (hook || camera) {
 		pieces.push({ kind: 'hook', box: sized(titleBox), start: 0, put: async () => {

@@ -90,7 +90,7 @@ it.each(HOOK_CAMERAS.flatMap((option) => (option.opening ? [] : [[option.id, opt
 it.each(OPENINGS.map((opening) => [opening.id, opening] as const))('ends %s on the picture as it was, and never shows past its edges', (_, opening) => {
 	const frames = openingFrames(opening, openingLength(opening), 30, 1080, 1920);
 	for (const frame of frames) expect(frame.scale).toBeGreaterThanOrEqual(coverOf(frame, 1080, 1920) - 1e-9);
-	expect(frames.at(-1)).toMatchObject({ scale: 1, light: 1, x: 0, y: 0, turn: 0 });
+	expect(frames.at(-1)).toMatchObject({ scale: 1, light: 1, smear: 0, x: 0, y: 0, turn: 0 });
 });
 
 it('hits on the frame it says, with nothing of it before', () => {
