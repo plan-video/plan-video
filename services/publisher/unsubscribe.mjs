@@ -12,6 +12,7 @@ export const KINDS = {
   clips: { clips_ready_email: "never" },
   notes: { founder_notes_enabled: false },
   vods: { vod_review_enabled: false },
+  posted: { vod_posted_enabled: false },
   updates: { product_updates_enabled: false },
 };
 

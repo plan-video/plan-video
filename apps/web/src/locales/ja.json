@@ -5671,6 +5671,8 @@
   "New ones show up here once they end.": "新しい配信は終わるとここに表示されます。",
   "Auto-scan": "自動スキャン",
   "When a stream Auto-scan went through is ready to publish.": "自動スキャンした配信が公開できるようになったとき。",
+  "Videos on YouTube": "YouTubeの動画",
+  "When a stream's videos from VOD Studio are up on your YouTube channel.": "VOD Studioで作った配信の動画があなたのYouTubeチャンネルに公開されたとき。",
   "New streams are cut into videos and transcribed once they end, starting with the latest. Each one counts as one of your plan's streams.": "新しい配信は終わると動画に分割され、文字起こしされます。最新の配信から始まり、1件ごとにプランの配信数を1件使います。",
   "Auto-scan {name}": "{name}の自動スキャン",
   "Show everyone": "全員を表示",
