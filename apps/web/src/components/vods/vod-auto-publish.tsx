@@ -166,7 +166,9 @@ function AutoPublishRules(props: { channel: VodChannel; thumbnail?: boolean }) {
   const hidden = () => categories().length - shown().length;
 
   const last = createMemo(() => (settings().split === "manual" ? undefined : listing().streams.find((one) => !one.live && one.seconds > 0)?.id));
-  const [detail] = createResource(last, (vod) => broadcastDetail(vod).catch(() => null));
+  const [read] = createResource(last, (vod) => broadcastDetail(vod).catch(() => null));
+  // Read while it loads, a resource suspends the whole page behind the window.
+  const detail = () => (read.state === "ready" ? read() : undefined);
   const parts = createMemo(() => {
     const found = detail();
     return found ? publishParts(found.stream.seconds, found.chapters, settings()) : [];
