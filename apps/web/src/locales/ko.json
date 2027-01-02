@@ -5671,6 +5671,8 @@
   "New ones show up here once they end.": "새 방송은 끝나면 여기에 표시돼요.",
   "Auto-scan": "자동 스캔",
   "When a stream Auto-scan went through is ready to publish.": "자동 스캔한 방송이 게시할 준비가 되었을 때.",
+  "Videos on YouTube": "YouTube 동영상",
+  "When a stream's videos from VOD Studio are up on your YouTube channel.": "VOD Studio에서 만든 방송 동영상이 내 YouTube 채널에 올라갔을 때.",
   "New streams are cut into videos and transcribed once they end, starting with the latest. Each one counts as one of your plan's streams.": "새 방송이 끝나면 동영상으로 나누고 대본으로 옮겨요. 가장 최근 방송부터 시작하고, 방송마다 요금제의 방송 수를 하나씩 써요.",
   "Auto-scan {name}": "{name} 자동 스캔",
   "Show everyone": "모두 보기",

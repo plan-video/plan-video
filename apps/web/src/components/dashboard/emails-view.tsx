@@ -16,6 +16,7 @@ const SWITCHES: readonly EmailPreferenceColumn[] = [
   "post_alerts_enabled",
   "founder_notes_enabled",
   "vod_review_enabled",
+  "vod_posted_enabled",
   "product_updates_enabled",
   "marketing_announcements_enabled",
 ];
@@ -36,6 +37,7 @@ export function DashboardEmailsView() {
     if (column === "post_alerts_enabled") return auth.postAlertsEnabled();
     if (column === "founder_notes_enabled") return auth.founderNotesEnabled();
     if (column === "vod_review_enabled") return auth.vodReviewEnabled();
+    if (column === "vod_posted_enabled") return auth.vodPostedEnabled();
     if (column === "product_updates_enabled") return auth.productUpdatesEnabled();
     return auth.marketingAnnouncementsEnabled();
   };
@@ -112,6 +114,7 @@ export function DashboardEmailsView() {
             </Select>
           </div>
           {switchRow("vod_review_enabled", t("New streams to review"), t("When a stream Auto-scan went through is ready to publish."))}
+          {switchRow("vod_posted_enabled", t("Videos on YouTube"), t("When a stream's videos from VOD Studio are up on your YouTube channel."))}
         </DashboardDividedStack>
       </DashboardSurfaceSection>
 

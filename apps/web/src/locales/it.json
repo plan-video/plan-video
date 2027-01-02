@@ -5671,6 +5671,8 @@
   "New ones show up here once they end.": "Le nuove appaiono qui appena finiscono.",
   "Auto-scan": "Scansione automatica",
   "When a stream Auto-scan went through is ready to publish.": "Quando una diretta passata dalla scansione automatica è pronta da pubblicare.",
+  "Videos on YouTube": "Video su YouTube",
+  "When a stream's videos from VOD Studio are up on your YouTube channel.": "Quando i video di uno stream fatti in VOD Studio sono sul tuo canale YouTube.",
   "New streams are cut into videos and transcribed once they end, starting with the latest. Each one counts as one of your plan's streams.": "Le nuove dirette vengono divise in video e trascritte appena finiscono, a partire dall’ultima. Ognuna conta come una delle dirette del tuo piano.",
   "Auto-scan {name}": "Scansione automatica di {name}",
   "Show everyone": "Mostra tutti",

@@ -58,10 +58,11 @@ While a part waits to be cut, **Stop** takes it back. Once it's cut, it becomes 
 
 ### Knowing when it's done
 
-Streams are heard and parts are cut on plan.video's side, so you can leave VOD Studio or close plan.video. Anywhere in the dashboard, a note pops up when a stream is heard or a part is cut, with a dot on **VOD Studio** in the rail until you open it. Two things also come by email:
+Streams are heard and parts are cut on plan.video's side, so you can leave VOD Studio or close plan.video. Anywhere in the dashboard, a note pops up when a stream is heard or a part is cut, with a dot on **VOD Studio** in the rail until you open it. Three things also come by email:
 
 - **A part that couldn't be cut**, since it won't go to YouTube at its time. It comes with the [failed posts](/docs/failed-posts) email a few minutes later, and not at all if you sent the part again by then. Turn it off with **Post problems** in **Settings → Emails**.
 - **A new stream to review**, once Auto-scan has been through a new stream and its videos are ready to publish, or Auto-publish couldn't send them: one email per stream. Turn it off with **New streams to review** in **Settings → Emails**.
+- **Videos on YouTube**, once a stream's videos are up on your channel, sent by Auto-publish or by you: one email with a link to each, so a stream in four parts doesn't send you four. Videos of the same stream that go up hours apart come separately. Turn it off with **Videos on YouTube** in **Settings → Emails**.
 
 ## Split and cut a stream
 
