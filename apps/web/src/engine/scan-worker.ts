@@ -7,7 +7,7 @@
 import { ALL_FORMATS, BlobSource, Input, VideoSampleSink, type InputVideoTrack } from 'mediabunny';
 
 import { placeKills, placeLength, prepareArt, scanLength, watchFeed, whoAmI, type FrameSource, type KillArt, type Rgba, type Sighting, type Watched } from '@/lib/kill-read';
-import { prepareVoiceArt, readTalks, VOICE_RATE, VOICE_STRIP, type VoiceRead } from '@/lib/voice-read';
+import { prepareVoiceArt, readTalks, VOICE_RATE, VOICE_STRIP, VOICE_WIDTH, type VoiceRead } from '@/lib/voice-read';
 
 import { WATCH_SHARE, type ClipsKill, type ScanAnswer, type ScanClip, type ScanRequest } from './scan-protocol';
 
@@ -138,13 +138,13 @@ async function talksOf({ file, from, to }: ScanClip, art: { name: string; pictur
 	const video = await openVideo(file);
 	if (!video) return nothing;
 	const unit = video.track.displayHeight / BASE_HEIGHT;
-	const crop = { x: Math.round(VOICE_STRIP.x * unit), y: Math.round(VOICE_STRIP.y * unit), width: Math.round(VOICE_STRIP.width * unit), height: Math.round(VOICE_STRIP.height * unit) };
+	const crop = { x: Math.round(VOICE_STRIP.x * unit), y: Math.round(VOICE_STRIP.y * unit), width: Math.round(VOICE_WIDTH * unit), height: Math.round(VOICE_STRIP.height * unit) };
 	if (crop.x + crop.width > video.track.displayWidth) return nothing;
 	const times = Array.from({ length: Math.max(0, Math.floor((to - from) * VOICE_RATE)) }, (_, index) => from + index / VOICE_RATE);
 	const tell = progress();
 	const strips = async function* () {
 		let done = 0;
-		for await (const read of framesOf(video.track, times, crop, VOICE_STRIP.width, VOICE_STRIP.height)) {
+		for await (const read of framesOf(video.track, times, crop, VOICE_WIDTH, VOICE_STRIP.height)) {
 			const time = times[done++]!;
 			tell(done / times.length);
 			if (read) yield { time, frame: read.frame };

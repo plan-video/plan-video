@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  arrival, BADGE, createTracker, gatherKills, measureColumn, nameStrip, pickNames, placeKills, prepareArt, readKill, readRows, ROW, sameVictim, slot as slotLook, WEAPON,
+  arrival, BADGE, createTracker, gatherKills, measureColumn, nameStrip, pickNames, placeKills, prepareArt, readEntries, readKill, readRows, ROW, sameVictim, slot as slotLook, WEAPON,
   type FeedRow, type FrameSource, type Reading, type Rgba,
 } from "./kill-read";
 
@@ -495,6 +495,45 @@ describe("readKill", () => {
     });
     expect(readKill({ ...row, notch }, art)?.weapon).toBe("pistol");
   });
+
+  it("reads entries a game played in 4:3 stretches wide, and leaves others as they are", () => {
+    const face = (seed: number) =>
+      picture(2 * ROW, ROW, (x, y) => [0, 1, 2].map((c) => Math.round(128 + 120 * Math.sin((x * (seed + c)) / 9 + seed) * Math.cos((y * (seed + 2 * c)) / 7 + c))));
+    const agents = ["Vyse", "Sage", "Skye", "Neon"].map((name, index) => ({ name, picture: face(index + 1) }));
+    const longer = picture(104, WEAPON, (x, y) => (y >= 6 && y < 12) || (y >= 12 && y < 20 && x < 21) ? WHITE : null);
+    const both = prepareArt({ agents, weapons: [{ id: "rifle", picture: rifle }, { id: "longer", picture: longer }], headshot: skull });
+    const padding = Math.round((40 * ROW) / 128);
+    /** An entry as the tracker cuts one, every width in it `stretch` times what the art's is. */
+    const entry = (victim: number, stretch: number) => {
+      const notch = 260;
+      const parts = [
+        { from: agents[0]!.picture, x: 20, y: 0 },
+        { from: rifle, x: notch - padding - BADGE - padding - rifle.width, y: Math.floor((ROW - WEAPON) / 2) },
+        { from: skull, x: notch - padding - BADGE, y: Math.floor((ROW - BADGE) / 2) },
+      ];
+      const row = picture(Math.round(400 * stretch), ROW, (wide, y) => {
+        const x = Math.floor(wide / stretch);
+        const color = (from: Rgba, at: number) => [from.data[at]!, from.data[at + 1]!, from.data[at + 2]!];
+        // The victim's picture faces the other way.
+        if (x >= 320 && x < 320 + 2 * ROW) return color(agents[victim]!.picture, (y * 2 * ROW + (2 * ROW - 1 - (x - 320))) * 4);
+        for (const { from, x: left, y: top } of parts) {
+          const at = ((y - top) * from.width + (x - left)) * 4;
+          if (x >= left && x < left + from.width && y >= top && y < top + from.height && from.data[at + 3]!) return color(from, at);
+        }
+        return x < notch ? TEAL : RED;
+      });
+      return { ...row, notch: Math.round(notch * stretch) };
+    };
+    for (const stretch of [1, 4 / 3]) {
+      const read = readEntries([entry(1, stretch), entry(3, stretch)], both);
+      expect(read.map((found) => found && [found.kill.killer, found.kill.victim, found.kill.weapon, found.kill.headshot])).toEqual([
+        ["Vyse", "Sage", "rifle", true],
+        ["Vyse", "Neon", "rifle", true],
+      ]);
+      // Names are read off the picture, so it has to be the one the reading's places are on.
+      expect(read[0]!.picture.notch / 260).toBeCloseTo(stretch === 1 ? 1 : 4 / 3 / 1.3, 1);
+    }
+  });
 });
 
 describe("sameVictim", () => {
@@ -530,7 +569,12 @@ describe("pickNames", () => {
 
   it("names you as most of your entries read, and everyone else only where clear", () => {
     const names = pickNames(
-      [{ death: false }, { death: false }, { death: false }, { death: true }],
+      [
+        { death: false, killer: "Vyse", victim: "Phoenix" },
+        { death: false, killer: "Vyse", victim: "Omen" },
+        { death: false, killer: "Vyse", victim: "Sova" },
+        { death: true, killer: "Yoru", victim: "Vyse" },
+      ],
       [
         { killer: name("Me"), victim: name("Phoenix") },
         { killer: name("Lyne", 17), victim: name("Omen") },
@@ -546,12 +590,18 @@ describe("pickNames", () => {
     ]);
   });
 
+  it("takes a name one letter off the agent's for the agent's, which the game shows when players' are hidden", () => {
+    const kills = ["Waylay", "Neon", "Sage"].map((victim) => ({ death: false, killer: "Vyse", victim }));
+    const read = ["Naylay", "Necn", "Sane Guy"].map((text) => ({ killer: name("Me"), victim: name(text) }));
+    expect(pickNames(kills, read).map(({ victim }) => victim)).toEqual(["Waylay", "Neon", "Sane Guy"]);
+  });
+
   it("leaves a name it couldn't read clearly to the agent", () => {
-    expect(pickNames([{ death: false }], [{ killer: name("ve", 25), victim: name("Taru", 0) }])).toEqual([{ killer: undefined, victim: undefined }]);
+    expect(pickNames([{ death: false, killer: "Vyse", victim: "Sova" }], [{ killer: name("ve", 25), victim: name("Taru", 0) }])).toEqual([{ killer: undefined, victim: undefined }]);
   });
 
   it("leaves to the agent what no player could be called: letters it can't read, like Korean, come out as these", () => {
-    expect(pickNames([{ death: false }], [{ killer: name("Lt", 77), victim: name("At}", 80) }])).toEqual([{ killer: undefined, victim: undefined }]);
+    expect(pickNames([{ death: false, killer: "Vyse", victim: "Sova" }], [{ killer: name("Lt", 77), victim: name("At}", 80) }])).toEqual([{ killer: undefined, victim: undefined }]);
   });
 });
 

@@ -38,9 +38,10 @@ export type ReadKill = {
 
 /** An entry's height once cut out; the art is drawn to fit it. */
 export const ROW = 32;
-/** On a 128-tall entry the weapon is 90 and the skull 84 (lib/killfeed.ts). */
+/** On a 128-tall entry the weapon is 90 (lib/killfeed.ts). */
 export const WEAPON = Math.round((90 * ROW) / 128);
-export const BADGE = Math.round((84 * ROW) / 128);
+/** The skull as the game draws it, a little bigger than lib/killfeed.ts does. */
+export const BADGE = 22;
 
 const TEAL = 1;
 const RED = 2;
@@ -483,12 +484,21 @@ export function resample(source: Rgba, left: number, top: number, width: number,
   return { data, width: outWidth, height: outHeight };
 }
 
-/** The entry `row` scaled to `ROW` tall, from as far left as a long name reaches. */
+/** How far left of the notch a long name and the killer's picture reach, in entry heights. */
+const REACH = 14;
+/**
+ * How many times too wide everything is where the game runs in a narrower shape stretched over the screen, as many
+ * play it: 16:10, 1.2, 4:3 and 5:4, each as it fits the art best.
+ */
+export const STRETCHES = [1.11, 1.2, 1.3, 1.4];
+export const WIDEST = Math.max(...STRETCHES);
+
+/** The entry `row` scaled to `ROW` tall, from as far left as a long name reaches in the widest feed. */
 function cutRow(frame: Rgba, row: FeedRow, column: Column): RowPicture {
   const { tall } = column;
   const scale = ROW / tall;
   const top = (row.top + row.bottom - tall) / 2;
-  const left = Math.max(0, Math.round(row.notch - 14 * tall));
+  const left = Math.max(0, Math.round(row.notch - REACH * WIDEST * tall));
   // Past the column's end: an end read short (a picture with none of the victim's colour behind it) can't crop the victim.
   const right = Math.min(frame.width, column.right + Math.round(3 * tall));
   const width = Math.max(1, Math.round((right - left) * scale));
@@ -723,6 +733,66 @@ export function readKill(row: RowPicture, art: PreparedArt): Reading | null {
   };
 }
 
+/** `width` pixels of `picture` from `left`, each `stretch` of its own wide. */
+export function squeeze(picture: Rgba, left: number, width: number, stretch: number): Rgba {
+  const data = new Uint8ClampedArray(width * picture.height * 4);
+  for (let x = 0; x < width; x++) {
+    const from = left + x * stretch;
+    const to = Math.min(picture.width, from + stretch);
+    for (let y = 0; y < picture.height; y++) {
+      for (let c = 0; c < 4; c++) {
+        let sum = 0;
+        for (let px = Math.floor(from); px < to; px++) sum += picture.data[(y * picture.width + px) * 4 + c]! * (Math.min(to, px + 1) - Math.max(from, px));
+        data[(y * width + x) * 4 + c] = sum / (to - from);
+      }
+    }
+  }
+  return { data, width, height: picture.height };
+}
+
+/** An entry from as far left as a long name reaches, its widths divided by `stretch`. */
+function unstretch(row: RowPicture, stretch: number): RowPicture {
+  const notch = Math.min(REACH * ROW, Math.floor(row.notch / stretch));
+  const left = row.notch - notch * stretch;
+  const width = Math.max(1, Math.floor((row.width - left) / stretch));
+  return { ...squeeze(row, left, width, stretch), notch, right: row.right === undefined ? undefined : Math.round((row.right - left) / stretch) };
+}
+
+/** Victim and weapon together score 1.65 or more in a feed as wide as the art, and under 1.45 in a 4:3 one. */
+const FITS = 1.65;
+/** How much better a stretch has to score to be believed. */
+const CLEARLY = 0.1;
+/** Entries enough to tell a feed's stretch from. */
+const TELLING = 4;
+
+export type ReadEntry = { picture: RowPicture; kill: Reading };
+
+/** One feed's entries read, each with the picture its reading's places are on. A feed is as wide all through a video. */
+export function readEntries(rows: RowPicture[], art: PreparedArt): (ReadEntry | null)[] {
+  const read = (row: RowPicture, stretch: number): ReadEntry | null => {
+    const picture = unstretch(row, stretch);
+    const kill = readKill(picture, art);
+    return kill && { picture, kill };
+  };
+  const score = (entries: (ReadEntry | null)[]) => entries.reduce((sum, entry) => sum + (entry ? entry.kill.scores.victim + entry.kill.scores.weapon : 0), 0) / entries.length;
+
+  const telling = rows.slice(0, TELLING);
+  let first = telling.map((row) => read(row, 1));
+  let stretch = 1;
+  const plain = score(first);
+  if (plain < FITS) {
+    let best = plain + CLEARLY;
+    for (const tried of STRETCHES) {
+      const entries = telling.map((row) => read(row, tried));
+      if (score(entries) <= best) continue;
+      best = score(entries);
+      stretch = tried;
+      first = entries;
+    }
+  }
+  return [...first, ...rows.slice(TELLING).map((row) => read(row, stretch))];
+}
+
 export type FoundKill = ReadKill & {
   /** Seconds into the video. */
   time: number;
@@ -934,16 +1004,22 @@ const PLAYER_NAME = /^[\p{L}\p{N} ]{3,16}$/u;
 /** How the English game writes your own name. */
 const ME = "Me";
 
+/** One letter apart: the agent's name misread, which is what the game shows where players' names are hidden. */
+const misread = (text: string, agent: string) => text.length === agent.length && [...text].filter((letter, index) => letter !== agent[index]).length === 1;
+
 /**
  * The players' names as read off each entry. You are the same name in every one, so the reading the entries agree
  * on most surely names you in all of them, even where yours was misread; everyone else keeps a clear reading, or
  * none.
  */
 export function pickNames(
-  kills: { death: boolean }[],
+  kills: Pick<FoundKill, "death" | "killer" | "victim">[],
   read: { killer: { text: string; confidence: number }; victim: { text: string; confidence: number } }[],
 ): { killer?: string; victim?: string }[] {
-  const clear = (name: { text: string; confidence: number }) => (name.confidence >= READABLE && PLAYER_NAME.test(name.text) ? name.text : undefined);
+  const clear = (name: { text: string; confidence: number }, agent: string) => {
+    if (name.confidence < READABLE || !PLAYER_NAME.test(name.text)) return undefined;
+    return misread(name.text, agent) ? agent : name.text;
+  };
   const sure = new Map<string, number>();
   kills.forEach((kill, index) => {
     const mine = kill.death ? read[index]!.victim : read[index]!.killer;
@@ -951,8 +1027,8 @@ export function pickNames(
   });
   const me = [...sure].sort((a, b) => b[1] - a[1])[0]?.[0];
   return kills.map((kill, index) => ({
-    killer: kill.death ? clear(read[index]!.killer) : me,
-    victim: kill.death ? me : clear(read[index]!.victim),
+    killer: kill.death ? clear(read[index]!.killer, kill.killer) : me,
+    victim: kill.death ? me : clear(read[index]!.victim, kill.victim),
   }));
 }
 
@@ -1019,9 +1095,11 @@ export async function watchFeed(source: FrameSource, start: number, end: number,
     const column = measureColumn(seen);
     if (column) tracker.see(read.time, read.frame, rows, column, source.unit);
   }
-  const sightings = tracker.kills().flatMap((track) => {
-    const kill = track.picture && readKill(track.picture, prepared);
-    return kill ? [{ time: track.first, last: track.last, death: track.mine === "victim", seen: track.seen, row: track.arrived, picture: track.picture!, kill }] : [];
+  const tracks = tracker.kills().filter((track) => track.picture);
+  const read = readEntries(tracks.map((track) => track.picture!), prepared);
+  const sightings = tracks.flatMap((track, index) => {
+    const entry = read[index];
+    return entry ? [{ time: track.first, last: track.last, death: track.mine === "victim", seen: track.seen, row: track.arrived, ...entry }] : [];
   });
   const cutShort = new Set(tracker.entries().filter((track) => track.last - track.first < ENTRY_LIFE - 0.5).map((track) => track.last));
   const dark = shown.filter((time, index) => (shown[index + 1] ?? Infinity) - time > DARK && cutShort.has(time));

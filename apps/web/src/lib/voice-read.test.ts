@@ -4,7 +4,7 @@
 
 import { expect, test } from "vitest";
 
-import { prepareVoiceArt, readTalks, VOICE_ICON, VOICE_RATE, VOICE_STRIP } from "@/lib/voice-read";
+import { prepareVoiceArt, readTalks, VOICE_ICON, VOICE_RATE, VOICE_STRIP, VOICE_WIDTH } from "@/lib/voice-read";
 
 import type { Rgba } from "@/lib/kill-read";
 
@@ -29,9 +29,10 @@ const YELLOW = [235, 200, 90];
 
 type Row = { agent: string; name: number[] };
 
-/** The strip with `rows` from the bottom up, `shift` pixels from where the list usually is. */
-function strip(seed: number, rows: Row[], shift: { x: number; y: number }): Rgba {
-  const { width, height } = VOICE_STRIP;
+/** The strip with `rows` from the bottom up, `shift` pixels from where the list usually is, `stretch` times as wide. */
+function strip(seed: number, rows: Row[], shift: { x: number; y: number }, stretch: number): Rgba {
+  const width = VOICE_WIDTH;
+  const { height } = VOICE_STRIP;
   const next = noise(seed);
   const data = new Uint8ClampedArray(width * height * 4);
   for (let i = 0; i < width * height; i++) data.set([90 + next() * 30, 80 + next() * 30, 70 + next() * 30, 255], i * 4);
@@ -42,22 +43,24 @@ function strip(seed: number, rows: Row[], shift: { x: number; y: number }): Rgba
     for (let y = 0; y < VOICE_ICON; y++) data.set((picture.data as Uint8ClampedArray).subarray(y * VOICE_ICON * 4, (y + 1) * VOICE_ICON * 4), ((top + y) * width + left) * 4);
     for (let y = 4; y < 18; y++) for (let x = 0; x < 20; x += 2) data.set([...row.name, 255], ((top + y) * width + left + VOICE_ICON + 4 + x) * 4);
   });
-  return { data, width, height };
+  const wide = new Uint8ClampedArray(data.length);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) wide.set(data.subarray((y * width + Math.floor(x / stretch)) * 4).subarray(0, 4), (y * width + x) * 4);
+  return { data: wide, width, height };
 }
 
-async function* video(seconds: number, rows: (time: number) => Row[], shift = { x: -5, y: 0 }) {
-  for (let i = 0; i < seconds * VOICE_RATE; i++) yield { time: i / VOICE_RATE, frame: strip(i + 1, rows(i / VOICE_RATE), shift) };
+async function* video(seconds: number, rows: (time: number) => Row[], { stretch = 1, ...shift } = { x: -5, y: 0, stretch: 1 }) {
+  for (let i = 0; i < seconds * VOICE_RATE; i++) yield { time: i / VOICE_RATE, frame: strip(i + 1, rows(i / VOICE_RATE), shift, stretch) };
 }
 
 const art = prepareVoiceArt(AGENTS);
 
-test("teammates are heard while they're on the list, stacked or alone, and you aren't", async () => {
+test.each([1, 4 / 3])("teammates are heard while they're on the list, stacked or alone, and you aren't, in a game %f times too wide", async (stretch) => {
   const { talks, me } = await readTalks(
     video(8, (time) => [
       ...(time >= 1 && time < 4 ? [{ agent: "Sova", name: WHITE }] : []),
       ...(time >= 2 && time < 7 ? [{ agent: "Neon", name: YELLOW }] : []),
       ...(time >= 3 && time < 5 ? [{ agent: "Sage", name: WHITE }] : []),
-    ]),
+    ], { x: -5, y: 0, stretch }),
     art,
   );
   expect(me).toBe("Neon");

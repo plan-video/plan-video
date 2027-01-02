@@ -5,10 +5,12 @@
 // Reads who's talking off Valorant's voice list: the agents' icons stacked at the frame's left edge, above the minimap's
 // chat. Lengths are in pixels of a 1080-tall frame, which the strip handed in is already scaled to.
 
-import type { Rgba } from "@/lib/kill-read";
+import { squeeze, STRETCHES, WIDEST, type Rgba } from "@/lib/kill-read";
 
 /** The part of the frame the list is in. */
 export const VOICE_STRIP = { x: 0, y: 512, width: 112, height: 216 };
+/** How much of the frame's width is handed in: a stretched game's list is wider. */
+export const VOICE_WIDTH = Math.ceil(VOICE_STRIP.width * WIDEST);
 /** An icon's side as the list draws it; the art is handed in at this size. */
 export const VOICE_ICON = 36;
 /** Frames read a second. */
@@ -40,7 +42,7 @@ export type Talk = { agent: string; start: number; end: number };
 /** `me`: the agent you play, where you're on the list yourself. */
 export type VoiceRead = { talks: Talk[]; me: string | null };
 
-type Strip = { time: number; detail: Int8Array; yellow: number[] };
+type Strip = { detail: Int8Array; yellow: number[] };
 type Match = { agent: string; score: number; lead: number; x: number; y: number };
 
 const BLUR = 4;
@@ -97,6 +99,20 @@ export function prepareVoiceArt(agents: { name: string; picture: Rgba }[]): Voic
   });
 }
 
+/** One in this many of an icon's pixels tells where it can't be, many times faster. */
+const ROUGHLY = 5;
+/** What a real icon scores at least by those. */
+const WORTH_A_LOOK = 0.4;
+
+function rough(art: VoiceArt): VoiceArt {
+  return art.map(({ name, pixels, values }) => {
+    const some = values.filter((_, at) => Math.floor(at / 3) % ROUGHLY === 0);
+    const mean = some.reduce((a, b) => a + b, 0) / some.length;
+    const length = Math.sqrt(some.reduce((sum, value) => sum + (value - mean) ** 2, 0)) || 1;
+    return { name, pixels: pixels.filter((_, at) => at % ROUGHLY === 0), values: some.map((value) => (value - mean) / length) };
+  });
+}
+
 const rowTop = (row: number) => Math.round(FIRST.y - row * ROW_STEP);
 
 /** Where a row's name starts, its first two letters: from the icon's top left. */
@@ -122,11 +138,11 @@ function yellowness({ data, width }: Rgba, top: number): number {
   return lift(0) - lift(2);
 }
 
-function readStrip(time: number, frame: Rgba): Strip {
+function readStrip(frame: Rgba): Strip {
   const { data, width, height } = frame;
   const rgb = new Float32Array(width * height * 3);
   for (let i = 0; i < width * height; i++) for (let c = 0; c < 3; c++) rgb[i * 3 + c] = data[i * 4 + c]!;
-  return { time, detail: detailOf(rgb, width, height), yellow: Array.from({ length: ROWS }, (_, row) => yellowness(frame, rowTop(row))) };
+  return { detail: detailOf(rgb, width, height), yellow: Array.from({ length: ROWS }, (_, row) => yellowness(frame, rowTop(row))) };
 }
 
 /** How alike the icon and the strip are with the icon's top left at `x`, `y`: 1 for the same picture. */
@@ -189,44 +205,72 @@ export function talksOf(heard: { agent: string; time: number }[], step: number):
   return talks.filter((talk) => talk.end - talk.start >= LEAST_TALK - 1e-6);
 }
 
+/** Where the list sits, and how many times too wide it is. */
+type Spot = { stretch: number; x: number; y: number };
+
 /**
- * Who talks through `strips`, frames of `VOICE_STRIP` at `VOICE_RATE` a second, in their own seconds. Your
- * own talking is left out. Nothing is found where a camera or an overlay covers the list.
+ * Who talks through `strips`, frames of `VOICE_STRIP` from `VOICE_WIDTH` of the screen at `VOICE_RATE` a second, in
+ * their own seconds. Your own talking is left out. Nothing is found where a camera or an overlay covers the list.
  */
 export async function readTalks(strips: AsyncIterable<{ time: number; frame: Rgba }>, art: VoiceArt): Promise<VoiceRead> {
-  const kept: Strip[] = [];
-  const spots = new Map<string, { x: number; y: number; seen: number }>();
-  const all = { xs: reach(REACH.left, REACH.right), ys: reach(REACH.up, REACH.down) };
-  let index = 0;
-  let settled = false;
-  for await (const { time, frame } of strips) {
-    const strip = readStrip(time, frame);
-    kept.push(strip);
-    if (settled || index++ % SEARCHED) continue;
-    // Whoever talks is on the bottom row first; the ones above only fill once it is.
-    const match = bestMatch(strip, art, 0, all.xs, all.ys);
-    if (!match || match.score < SURE.score || match.lead < SURE.lead) continue;
-    const key = `${match.x},${match.y}`;
-    const seen = (spots.get(key)?.seen ?? 0) + 1;
-    spots.set(key, { x: match.x, y: match.y, seen });
-    settled = seen >= SETTLED;
-  }
-  const spot = [...spots.values()].sort((a, b) => b.seen - a.seen)[0];
-  if (!spot) return { talks: [], me: null };
-
   const heard: { agent: string; time: number }[] = [];
   const rows = new Map<string, { all: number; yellow: number }>();
-  for (const [at, strip] of kept.entries()) {
-    // A long clip's worth is a second or two of work: the page stays alive through it.
-    if (at % 20 === 19) await new Promise((resume) => setTimeout(resume));
+  const read = (frame: Rgba, stretch: number) => readStrip(squeeze(frame, 0, VOICE_STRIP.width, stretch));
+  const listen = (time: number, frame: Rgba, spot: Spot) => {
+    const strip = read(frame, spot.stretch);
     for (let row = 0; row < ROWS; row++) {
       const match = bestMatch(strip, art, row, [spot.x], near(spot.y));
       if (!match || match.score < ENOUGH.score || match.lead < ENOUGH.lead) continue;
-      heard.push({ agent: match.agent, time: strip.time });
+      heard.push({ agent: match.agent, time });
       const seen = rows.get(match.agent) ?? { all: 0, yellow: 0 };
       rows.set(match.agent, { all: seen.all + 1, yellow: seen.yellow + strip.yellow[row]! });
     }
+  };
+
+  const spots = new Map<string, Spot & { seen: number }>();
+  const all = { xs: reach(REACH.left, REACH.right), ys: reach(REACH.up, REACH.down) };
+  const hints = rough(art);
+  const find = (frame: Rgba): Spot | null => {
+    let best: (Spot & { score: number }) | null = null;
+    // Whoever talks is on the bottom row first; the ones above only fill once it is.
+    const look = (stretch: number) => {
+      const strip = read(frame, stretch);
+      if (stretch !== 1 && (bestMatch(strip, hints, 0, all.xs, all.ys)?.score ?? 0) < WORTH_A_LOOK) return;
+      const match = bestMatch(strip, art, 0, all.xs, all.ys);
+      if (match && match.score >= SURE.score && match.lead >= SURE.lead && match.score > (best?.score ?? 0)) best = { stretch, x: match.x, y: match.y, score: match.score };
+    };
+    look(1);
+    if (!best && ![...spots.values()].some(({ stretch }) => stretch === 1)) STRETCHES.forEach(look);
+    return best;
+  };
+
+  let waiting: { time: number; frame: Rgba }[] = [];
+  let spot: Spot | undefined;
+  let index = 0;
+  const catchUp = (at: Spot) => {
+    for (const { time, frame } of waiting) listen(time, frame, at);
+    waiting = [];
+  };
+  for await (const { time, frame } of strips) {
+    if (spot) {
+      listen(time, frame, spot);
+      continue;
+    }
+    waiting.push({ time, frame });
+    if (index++ % SEARCHED) continue;
+    const found = find(frame);
+    if (!found) continue;
+    const key = `${found.stretch},${found.x},${found.y}`;
+    const seen = (spots.get(key)?.seen ?? 0) + 1;
+    spots.set(key, { ...found, seen });
+    if (seen < SETTLED) continue;
+    spot = found;
+    catchUp(spot);
   }
+  spot ??= [...spots.values()].sort((a, b) => b.seen - a.seen)[0];
+  if (!spot) return { talks: [], me: null };
+  catchUp(spot);
+
   // A team never has two of an agent, so the one whose name is yellow on the whole is you throughout.
   const [mine] = [...rows].map(([agent, { all, yellow }]) => ({ agent, yellow: yellow / all })).sort((a, b) => b.yellow - a.yellow);
   const me = mine && mine.yellow > MINE ? mine.agent : null;
