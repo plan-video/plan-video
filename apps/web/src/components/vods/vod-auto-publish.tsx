@@ -173,7 +173,8 @@ function ThumbnailSelect(props: { channel: VodChannel }) {
       class="min-w-0"
       options={options()}
       value={picked()}
-      onChange={(one) => one && void vods.saveSettings({ autoThumbnail: one.id === YOUTUBE ? null : one.id }, props.channel.id).catch(said)}
+      // Kobalte picks the same one again whenever `options` is rebuilt, which every save does.
+      onChange={(one) => one && one.id !== picked().id && void vods.saveSettings({ autoThumbnail: one.id === YOUTUBE ? null : one.id }, props.channel.id).catch(said)}
       optionValue="id"
       optionTextValue="name"
       gutter={4}

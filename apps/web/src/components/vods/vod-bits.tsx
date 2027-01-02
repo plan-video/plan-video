@@ -25,7 +25,7 @@ export function YouTubeSelect(props: { accounts: SocialConnection[]; value: stri
       class={cx("min-w-0 shrink-0", props.class)}
       options={props.accounts}
       value={props.accounts.find((account) => account.id === props.value)}
-      onChange={(account) => account && props.onChange(account.id)}
+      onChange={(account) => account && account.id !== props.value && props.onChange(account.id)}
       optionValue="id"
       optionTextValue="handle"
       gutter={4}
